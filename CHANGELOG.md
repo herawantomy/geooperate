@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0 - 2026-12-14
+
+Daily use.
+
+- **What-if** (app and `geooperate whatif`): digger down, more or fewer trucks, road closed, crusher or dump down,
+  wet roads, today's fleet - each run against the base case with the difference in tonnes, cycle and queueing.
+  Engine: timed events (`events`), closed roads (`closedEdges`), equipment not available (`unavailable`),
+  `runWhatIf` / `applyWhatIf`.
+- **Today's fleet** (app; `--fleet-status` CSV on the command line): what is out today, used by every run.
+- **Shift brief** (app and `geooperate brief`): one page for the morning meeting, print or save as PDF.
+- **Run history** (`geooperate history add | report`): each simulated day next to the actual production, with the
+  mean difference, bias, days within 10 % and a trend chart.
+- **Grades per block**: grade columns on the Sequence sheet (or from an imported schedule) are carried truck load by
+  truck load to the crusher and dumps (tonnes, grade and metal per destination); the Demo Mine plans have grades.
+- The app's helpers and site storage moved out of `app.js` into `util.js`, `sites.js` and `ops.js`.
+- docs/daily_use.md.
+
 ## 1.0.0 - 2026-12-14
 
 First public release. Versions 0.1 to 0.3 were internal development versions and were not released;

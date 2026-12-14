@@ -368,6 +368,155 @@ def _cmd_demo(a: argparse.Namespace) -> int:
     return _serve(a.port, f"?site=../../examples/{f.name}", no_browser=a.no_browser, keep_running=a.keep_running)
 
 
+def parse_whatif(text: str) -> dict:
+    """``digger-down:EX01:4[:at_h]``, ``trucks:ROUTE:-2``, ``road-closed:E1,E2``, ``crusher-down:CR01:3[:at_h]``,
+    ``wet-roads[:20]``, ``fleet-status:HT01,HT02[:EX02]`` (trucks, then loaders, not available)."""
+    kind, *a = text.split(":")
+    try:
+        if kind in ("digger-down", "crusher-down"):
+            return {"kind": kind, "id": a[0], "hours": float(a[1]) if len(a) > 1 else 4.0, "atH": float(a[2]) if len(a) > 2 else 0.0}
+        if kind == "trucks":
+            return {"kind": kind, "route": a[0], "delta": int(a[1])}
+        if kind == "road-closed":
+            return {"kind": kind, "edges": [e for e in a[0].split(",") if e]}
+        if kind == "wet-roads":
+            return {"kind": kind, "speedPct": float(a[0]) if a else 20.0}
+        if kind == "fleet-status":
+            return {"kind": kind, "trucks": [x for x in (a[0] if a else "").split(",") if x],
+                    "loaders": [x for x in (a[1] if len(a) > 1 else "").split(",") if x]}
+    except (IndexError, ValueError) as exc:
+        raise ValueError(f"cannot read scenario {text!r}: {parse_whatif.__doc__}") from exc
+    raise ValueError(f"unknown scenario kind {kind!r}: use digger-down, trucks, road-closed, crusher-down, wet-roads, fleet-status")
+
+
+def read_fleet_status(path: str) -> dict:
+    """A CSV / XLSX with columns ``id`` and ``available`` (Y/N): what is not available today."""
+    import pandas as pd
+    df = pd.read_excel(path) if str(path).lower().endswith((".xlsx", ".xls")) else pd.read_csv(path)
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if not {"id", "available"} <= set(df.columns):
+        raise ValueError(f"{path}: needs columns id and available (Y/N)")
+    out = df[df.available.astype(str).str.strip().str.upper().str[:1].isin(["N", "0", "F"])]["id"].astype(str).str.strip().tolist()
+    return {"kind": "fleet-status", "ids": out}
+
+
+def whatif_markdown(res: dict, title: str) -> str:
+    b = res["base"]["summary"]
+    rows = [("Base case", b, None)] + [(r["label"], r["summary"], r["diffPct"]) for r in res["runs"]]
+    out = [f"# {title}", "", "| Scenario | Tonnes | vs base | t/h | Trips | Cycle min | Queue % | Busiest loader | Note |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for name, s, d in rows:
+        note = ("no road: " + ", ".join(s.get("noRoad", []))) if s.get("noRoad") else ""
+        vs = "" if d is None else "{:+.1f} %".format(d["tons"])
+        out.append(f"| {name} | {s['tons']:,.0f} | {vs} | {s['tPerH']:,.0f} | {s['trips']:,} | "
+                   f"{s['cycleMin']:.1f} | {s['queuePct']:.0f} | {s['busiestLoader']} | {note} |")
+    return "\n".join(out) + "\n"
+
+
+def _cmd_whatif(a: argparse.Namespace) -> int:
+    from .runner import run
+    site = json.loads(Path(a.site).read_text(encoding="utf-8"))
+    cfg = site.get("config", {})
+    scen = [parse_whatif(s) for s in a.scenario or []]
+    if a.fleet_status:
+        st = read_fleet_status(a.fleet_status)
+        trucks = {f["id"] for f in cfg.get("fleet", [])}
+        scen.insert(0, {"kind": "fleet-status", "trucks": [i for i in st["ids"] if i in trucks],
+                        "loaders": [i for i in st["ids"] if i in cfg.get("loaders", {})]})
+    if not scen:
+        print("loaders:", ", ".join(cfg.get("loaders", {})), "| dumps:", ", ".join(cfg.get("dumps", {})),
+              "| routes:", ", ".join(cfg.get("routes", {})))
+        raise ValueError("give at least one --scenario (or --fleet-status)")
+    res = run(site, hours=a.hours, whatif=scen)["whatif"]
+    md = whatif_markdown(res, f"What-if: {site.get('name', a.site)}, {a.hours or cfg.get('durationH', 12)} h")
+    print(md)
+    if a.markdown:
+        Path(a.markdown).write_text(md, encoding="utf-8")
+        print(f"{a.markdown}: written")
+    return 0
+
+
+def brief_html(site: dict, res: dict, unavailable: list[str]) -> str:
+    """One-page shift brief (HTML, print to PDF): base case, bottleneck, diggers, routes, dumps, what-if table."""
+    import datetime as _dt
+    import html as _h
+    b, k = res["base"]["summary"], res["base"]["kpis"]
+    st = k.get("stateTot", {}) or {}
+    tot = sum(st.values()) or 1
+    q_load, q_dump = st.get("Queue Load", 0) / tot * 100, st.get("Queue Dump", 0) / tot * 100
+    loaders = sorted(k["byLoader"].values(), key=lambda x: -x["utilisation"])
+    top = loaders[0] if loaders else None
+    if top and top["utilisation"] > 0.85:
+        neck = f"{top['id']} is the limit ({top['utilisation'] * 100:.0f} % busy): another truck there adds little."
+    elif q_load > 15:
+        neck = f"Trucks queue at the diggers ({q_load:.0f} % of truck time): fewer trucks would move about the same."
+    elif q_dump > 10:
+        neck = f"Trucks queue at the dumps ({q_dump:.0f} % of truck time): open another tipping spot."
+    else:
+        neck = "Diggers wait for trucks: one more truck on the busiest route adds tonnes."
+    e = _h.escape
+
+    def table(head, rows):
+        return ("<table><tr>" + "".join(f"<th>{e(h)}</th>" for h in head) + "</tr>"
+                + "".join("<tr>" + "".join(f"<td>{e(str(v))}</td>" for v in r) + "</tr>" for r in rows) + "</table>")
+    wi = [("Base case", f"{b['tons']:,.0f}", "", f"{b['tPerH']:,.0f}", b["trips"], f"{b['cycleMin']:.1f}", f"{b['queuePct']:.0f}")]
+    wi += [(r["label"], f"{r['summary']['tons']:,.0f}", "{:+.1f} %".format(r["diffPct"]["tons"]), f"{r['summary']['tPerH']:,.0f}",
+            r["summary"]["trips"], f"{r['summary']['cycleMin']:.1f}", f"{r['summary']['queuePct']:.0f}") for r in res["runs"]]
+    day = _dt.date.today().strftime("%d/%m/%Y")
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>Shift brief {day}</title><style>
+body{{font:12px/1.4 Segoe UI,Arial,sans-serif;margin:18mm;color:#111}} h1{{font-size:18px;margin:0}} .sub{{color:#555;margin:2px 0 12px}}
+.kpis{{display:flex;gap:10px;margin:8px 0}} .kpi{{border:1px solid #ccc;border-radius:6px;padding:6px 10px;min-width:110px}}
+.kpi b{{display:block;font-size:18px}} table{{border-collapse:collapse;width:100%;margin:6px 0}} td,th{{border-bottom:1px solid #ddd;padding:3px 6px;text-align:left}}
+h2{{font-size:13px;margin:12px 0 4px}} .note{{color:#555}}</style></head><body>
+<h1>Shift brief - {e(site.get("name", "site"))}</h1><div class="sub">{day} - {k["hours"]:.1f} h measured - simulated with GeoOperate</div>
+<div class="kpis"><div class="kpi">Tonnes<b>{b["tons"]:,.0f}</b></div><div class="kpi">Tonnes / h<b>{b["tPerH"]:,.0f}</b></div>
+<div class="kpi">Trips<b>{b["trips"]:,}</b></div><div class="kpi">Average cycle<b>{b["cycleMin"]:.1f} min</b></div>
+<div class="kpi">Trucks queueing<b>{b["queuePct"]:.0f} %</b></div></div>
+<p><b>Bottleneck:</b> {e(neck)}</p><p><b>Not available today:</b> {e(", ".join(unavailable) or "none")}</p>
+<h2>Diggers</h2>{table(["Digger", "Face", "Loads", "Tonnes", "Busy"], [(x["id"], x.get("face") or "", x["loads"], f"{x['tons']:,.0f}", f"{x['utilisation'] * 100:.0f} %") for x in loaders])}
+<h2>Routes</h2>{table(["Route", "Loads", "Tonnes", "Cycle min"], [(n, r["loads"], f"{r['tons']:,.0f}", f"{r.get('avgCycleMin', 0):.1f}") for n, r in k["byRoute"].items() if r["loads"]])}
+<h2>Dumps</h2>{table(["Dump", "Loads", "Tonnes", "Grade"], [(d.get("name") or d["id"], d["loads"], f"{d['tons']:,.0f}", ", ".join(f"{g} {v:.2f}" for g, v in (d.get("grades") or {}).items())) for d in k["byDump"].values() if d["loads"]])}
+{"<h2>What-if</h2>" + table(["Scenario", "Tonnes", "vs base", "t/h", "Trips", "Cycle min", "Queue %"], wi) if res["runs"] else ""}
+<p class="note">Simulated, not measured: calibrate against observed cycle times before using the numbers for decisions.</p></body></html>"""
+
+
+def _cmd_brief(a: argparse.Namespace) -> int:
+    from .runner import run
+    site = json.loads(Path(a.site).read_text(encoding="utf-8"))
+    cfg = site.get("config", {})
+    out_ids: list[str] = []
+    if a.fleet_status:
+        ids = read_fleet_status(a.fleet_status)["ids"]
+        trucks = {f["id"] for f in cfg.get("fleet", [])}
+        cfg["unavailable"] = {"trucks": [i for i in ids if i in trucks], "loaders": [i for i in ids if i in cfg.get("loaders", {})]}
+        out_ids = cfg["unavailable"]["trucks"] + cfg["unavailable"]["loaders"]
+    scen = [parse_whatif(s) for s in a.scenario or []]
+    res = run(site, hours=a.hours, whatif=scen or [{"kind": "wet-roads", "speedPct": 0, "label": "(base again)"}])["whatif"]
+    if not scen:
+        res["runs"] = []
+    Path(a.output).write_text(brief_html(site, res, out_ids), encoding="utf-8")
+    print(f"{a.output}: shift brief (open it in a browser; print or save as PDF)")
+    return 0
+
+
+def _cmd_history(a: argparse.Namespace) -> int:
+    from . import history as H
+    if a.action == "add":
+        if not a.results:
+            raise ValueError("history add needs RESULTS.json (from `geooperate run -o` or the app's full results)")
+        from .calibrate import load_results
+        act = _read_table(a.actual) if a.actual else None
+        h = H.add(a.file, load_results(a.results), a.date, act, a.note or "", a.site)
+        print(f"{a.file}: {len(h)} rows")
+        return 0
+    md = H.report(a.file, window=a.window, plot=a.plot)
+    print(md)
+    if a.output:
+        Path(a.output).write_text(md, encoding="utf-8")
+        print(f"{a.output}: written")
+    return 0
+
+
 def _cmd_actual_templates(a: argparse.Namespace) -> int:
     from .calibrate import write_actual_templates
     for p in write_actual_templates(a.output):
@@ -473,6 +622,26 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--inputs", "-o", metavar="DIR", help="instead: write a small example built from the template "
                    "(surface, survey, filled Excel template and the site made from them) into DIR")
     s.set_defaults(fn=_cmd_demo)
+    s = sub.add_parser("whatif", help="compare what-if scenarios with the base case (digger down, trucks, road closed ...)")
+    s.add_argument("site"); s.add_argument("--hours", type=float)
+    s.add_argument("--scenario", action="append", metavar="KIND:ARGS",
+                   help="digger-down:EX01:4[:at_h] | trucks:ROUTE:-2 | road-closed:E1,E2 | crusher-down:CR01:3[:at_h] | "
+                        "wet-roads[:20] | fleet-status:HT01,HT02[:EX02]; repeat for several")
+    s.add_argument("--fleet-status", metavar="CSV", help="today's fleet: columns id, available (Y/N)")
+    s.add_argument("--markdown", metavar="MD"); s.set_defaults(fn=_cmd_whatif)
+    s = sub.add_parser("brief", help="one-page shift brief (HTML): base case, bottleneck, diggers, routes, dumps, what-if")
+    s.add_argument("site"); s.add_argument("--hours", type=float)
+    s.add_argument("--fleet-status", metavar="CSV", help="today's fleet: columns id, available (Y/N)")
+    s.add_argument("--scenario", action="append", metavar="KIND:ARGS", help="what-if scenarios as for `geooperate whatif`")
+    s.add_argument("-o", "--output", required=True, metavar="HTML"); s.set_defaults(fn=_cmd_brief)
+    s = sub.add_parser("history", help="run history: each simulated shift next to the actual, with the accuracy trend")
+    s.add_argument("action", choices=["add", "report"]); s.add_argument("results", nargs="?", help="RESULTS.json (add)")
+    s.add_argument("--file", required=True, help="history CSV (one per site or shared)")
+    s.add_argument("--date", help="date of the first simulated shift YYYY-MM-DD"); s.add_argument("--actual", help="actual production CSV/XLSX")
+    s.add_argument("--site", help="site name in the history (default the site's)"); s.add_argument("--note")
+    s.add_argument("--window", type=int, default=7, help="days for the rolling accuracy (report)")
+    s.add_argument("--plot", help="accuracy trend PNG (report)"); s.add_argument("-o", "--output", help="report .md")
+    s.set_defaults(fn=_cmd_history)
     s = sub.add_parser("actual-templates", help="CSV templates for actual production and observed cycle times")
     s.add_argument("-o", "--output", required=True, help="folder to write them to"); s.set_defaults(fn=_cmd_actual_templates)
     s = sub.add_parser("report", help="results JSON -> Excel report (summary, trucks, diggers, routes, hourly, sequence)")

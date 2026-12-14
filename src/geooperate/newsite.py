@@ -60,6 +60,8 @@ class Sheet:
 
 
 YN = ("Y", "N")
+# grade columns allowed on the Sequence sheet: element + unit, e.g. Au_gpt, Ag_gpt, Cu_pct, Zn_pct, Au_ppm
+GRADE_RE = re.compile(r"(?i)^[A-Z][a-z]?_(gpt|ppm|ppb|pct)$")
 SOURCE_ITEMS = ("surface", "survey", "roads", "positions", "fleet", "truck_speeds", "times", "availability", "diggers",
                 "dumps", "materials", "roster", "sequence", "costs")
 SHEETS: tuple[Sheet, ...] = (
@@ -519,6 +521,8 @@ def read_template(path: str | Path) -> dict[str, list[dict[str, Any]]]:
             if not key:
                 continue
             c = known.get(key.lower())
+            if c is None and sh.name == "Sequence" and GRADE_RE.match(key):
+                c = Col(key, "num", None, "block grade (tonnes-weighted at the dumps)")
             if c is None:
                 if not re.match(r"(?i)^(note|comment|remark)", key):
                     errors.append(f"sheet '{sh.name}' column '{key}' (row 1): not a template column "
@@ -1241,6 +1245,9 @@ def site_from_template(surface: str | Path | Ground, template: str | Path, *, de
             sq["due"] = r["due_h"]
         if "after" in r:
             sq["after"] = r["after"]
+        grades = {k: float(v) for k, v in r.items() if isinstance(k, str) and GRADE_RE.match(k) and v is not None}
+        if grades:
+            sq["grades"] = grades
         blocks[sv["block"]] = sq
         if ok:
             seq_rows.append((sq, r))

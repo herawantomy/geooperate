@@ -145,6 +145,9 @@ def import_schedule(table: pd.DataFrame, *, mapping: dict[str, str] | None = Non
                     t0 = d.min().normalize(); break
     if t0 is not None:
         notes.append(f"plan start {t0.date()}" + ("" if start_date else " (earliest date in the file)"))
+    gcols = grade_columns(list(df.columns))
+    if gcols:
+        notes.append("grades <- " + ", ".join(f"{k} '{c}'" for c, k in gcols.items()))
     rows: list[dict[str, Any]] = []
     errs: list[str] = []
     for k, (_, r) in enumerate(df.iterrows(), start=2):
@@ -189,6 +192,13 @@ def import_schedule(table: pd.DataFrame, *, mapping: dict[str, str] | None = Non
                 row["ready_at_h"] = rd if rd is not None else st
             if fi is not None:
                 row["due_h"] = fi
+        for src_col, key in gcols.items():                       # block grades (Au_gpt ...)
+            try:
+                v = float(r.get(src_col))  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                continue
+            if np.isfinite(v):
+                row[key] = v
         row["_order"] = (float(g("seq") or 0) if g("seq") is not None else None, row.get("ready_at_h", 0.0) or 0.0, k)
         rows.append(row)
     if errs:
@@ -368,12 +378,32 @@ def attach_polygons(imp: Imported, polys: dict[str, dict[str, float]], *, set_rl
 SEQ_COLS = ("seq", "digger", "block", "pit", "bench_rl", "material", "tonnes", "dest", "ready_at_h", "due_h", "E", "N", "after")
 
 
+GRADE_COL = re.compile(r"(?i)^\s*(au|ag|cu|zn|pb|mo|ni|co)\s*[_ (]*\s*(g/t|gpt|ppm|ppb|%|pct)?\s*\)?\s*$")
+UNIT = {"g/t": "gpt", "gpt": "gpt", "ppm": "ppm", "ppb": "ppb", "%": "pct", "pct": "pct"}
+
+
+def grade_columns(columns: list[str]) -> dict[str, str]:
+    """Schedule column -> grade key (``Au_gpt`` ...): 'Au', 'Au g/t', 'AU_PPM', 'Cu %' ... (Au/Ag default g/t, others %)."""
+    out = {}
+    for c in columns:
+        m = GRADE_COL.match(str(c))
+        if m:
+            el = m.group(1).capitalize()
+            unit = UNIT.get((m.group(2) or "").lower()) or ("gpt" if el in ("Au", "Ag") else "pct")
+            out[c] = f"{el}_{unit}"
+    return out
+
+
 def write_into_template(imp: Imported, template: str | Path, *, days: int | None = None) -> Path:
     """Replace the Sequence sheet (and fill Plan start_date / days when blank) of an Excel template."""
     import openpyxl
     wb = openpyxl.load_workbook(template)
     ws = wb["Sequence"]
     head = [c.value for c in ws[1]]
+    extra = sorted({k for r in imp.rows for k in r if re.match(r"^[A-Z][a-z]?_(gpt|ppm|ppb|pct)$", k) and k not in head})
+    for k in extra:                                             # grade columns of the schedule
+        ws.cell(1, len(head) + 1).value = k
+        head.append(k)
     ws.delete_rows(2, ws.max_row)
     for r in imp.rows:
         ws.append([r.get(h) for h in head])

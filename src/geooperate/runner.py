@@ -31,6 +31,13 @@ function __geooperate_run(input) {
   if (input.seed != null) cfg.seed = input.seed;
   cfg.dt = input.dt || 1;
   const net = buildNetwork(site.network ? site : null);
+  if (input.whatif) {                                         // base case + what-if scenarios, compared
+    const w = runWhatIf(cfg, input.whatif, net, null);
+    const slim = (k) => ({ hours: k.hours, tons: k.tons, trips: k.trips, tPerH: k.tPerH, byLoader: k.byLoader, byDump: k.byDump,
+      byRoute: k.byRoute, stateTot: k.stateTot, costs: k.costs, sequence: k.sequence });
+    return { config: cfg, whatif: { base: { summary: w.base.summary, kpis: slim(w.base.kpis) },
+      runs: w.runs.map((r) => ({ ...r, kpis: slim(r.kpis) })) } };
+  }
   if ((input.replications || 1) > 1) {
     const r = runReplications(cfg, input.replications, net, null);
     const brief = r.runs.map((k) => ({ tons: k.tons, tPerH: k.tPerH, bcmPerH: k.bcmPerH, litresPerT: k.litresPerT,
@@ -99,12 +106,14 @@ def set_option(config: dict[str, Any], dotted: str, value: Any) -> None:
 
 def run(site: dict[str, Any] | str | Path | None = None, *, hours: float | None = None, seed: int | None = None,
         options: dict[str, Any] | None = None, replications: int = 1, dt: float = 1.0, backend: str = "auto",
-        timeout: float = 900) -> dict[str, Any]:
+        timeout: float = 900, whatif: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Run a site (dict, path, or None for the built-in sample) and return the results.
 
     Args:
         options: dotted config keys to change for this run, e.g. ``{"dispatch": "dynamic", "roads.singleLaneRamps": True}``.
         replications: > 1 runs that many seeds and returns ``results["replications"]`` (P10/P50/P90 ...).
+        whatif: scenarios (``{"kind": "digger-down", "id": "EX01", "hours": 4}`` ...) run against the base case;
+            returns ``results["whatif"]`` with ``base`` and ``runs`` (summary and difference to the base case).
         backend: ``"auto"``, ``"mini-racer"`` or ``"node"``.
         timeout: seconds before the run is stopped.
     """
@@ -123,7 +132,7 @@ def run(site: dict[str, Any] | str | Path | None = None, *, hours: float | None 
         backend = have[0]
     elif backend not in have:
         raise EngineError(f"back end {backend!r} is not available (have: {', '.join(have) or 'none'})")
-    job = {"site": payload, "hours": hours, "seed": seed, "replications": replications, "dt": dt}
+    job = {"site": payload, "hours": hours, "seed": seed, "replications": replications, "dt": dt, "whatif": whatif}
     with tempfile.TemporaryDirectory(prefix="geooperate_") as tmp:
         tin, tout = Path(tmp) / "in.json", Path(tmp) / "out.json"
         tin.write_text(json.dumps(job), encoding="utf-8")

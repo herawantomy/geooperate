@@ -772,6 +772,33 @@ def production_stage(out: Path, r: dict, h: dict, log) -> list[tuple[str, str]]:
         checks.append((f"reconciliation {x.factor} (Au, all months)",
                        f"tonnes {x.tonnage_factor:.2f}, grade {x.grade_factor:.2f}, metal {x.metal_factor:.2f}"))
     checks.append(("movements", f"{len(mvdf)} rows, {mvdf.tonnes_dry.sum() / 1e6:.2f} Mt from {mvdf.date.min()} to {mvdf.date.max()}"))
+
+    # block grades in the haulage plans (resource model): each pit band's ore / waste part, each stope
+    import json
+    from geomineplan.grid import Grid
+    cut = float(op.get("design", {}).get("cutoff", 0.34))
+    S = [Grid(topo.x0, topo.y0, topo.cell, s_) for s_ in surf]
+    bx, by, bz = bm_res.x.to_numpy(), bm_res.y.to_numpy(), bm_res.z.to_numpy()
+    tt = (bm_res.dx * bm_res.dy * bm_res.dz * bm_res.density).to_numpy()
+    for row in op["config"]["sequence"]:
+        k_, rl_, mat_ = row["block"].split("-")
+        k_, rl_ = int(k_[1:]), float(rl_)
+        above, below = h["bd"].lookup(S[k_ - 1], bx, by), h["bd"].lookup(S[k_], bx, by)
+        sel = (bz >= below) & (bz < above) & (bz >= rl_) & (bz < rl_ + BAND)
+        sel &= (bm_res.Au_gpt.to_numpy() >= cut) if mat_ == "O" else (bm_res.Au_gpt.to_numpy() < cut)
+        if sel.any():
+            row["grades"] = {g: round(float(np.average(bm_res[g].to_numpy()[sel], weights=tt[sel])), 3) for g in ("Au_gpt", "Ag_gpt")}
+    sg_ = stopes.set_index("stope")
+    for row in ug["config"]["sequence"]:
+        if row["block"] in sg_.index and pd.notna(sg_.loc[row["block"], "Au_gpt"]):
+            row["grades"] = {"Au_gpt": float(sg_.loc[row["block"], "Au_gpt"]), "Ag_gpt": float(sg_.loc[row["block"], "Ag_gpt"])}
+    for site_, f_ in ((op, "demo_open_pit"), (ug, "demo_underground")):
+        (out / "sites" / f"{f_}.json").write_text(json.dumps(site_, separators=(",", ":")), encoding="utf-8")
+    ore_rows = [r_ for r_ in op["config"]["sequence"] if r_["material"] == "Ore" and r_.get("grades")]
+    if ore_rows:
+        T_ = sum(r_["tonnes"] for r_ in ore_rows)
+        checks.append(("plan grades", f"open-pit ore {T_ / 1e6:.2f} Mt at {sum(r_['tonnes'] * r_['grades']['Au_gpt'] for r_ in ore_rows) / T_:.2f} g/t Au "
+                       f"(resource model); {sum(1 for r_ in ug['config']['sequence'] if r_.get('grades'))} stopes with grades"))
     log(f"production: {len(mvdf)} movement rows, {len(spdf)} stockpile rows, {len(mfdf)} mill rows, {len(mb)} balance rows")
     return checks
 

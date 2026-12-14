@@ -42,6 +42,11 @@ grade-control models, production, reconciliation) and GeoMinePlan (pit and stope
 Step by step: [your open pit](docs/tutorial_open_pit.md) - [your underground mine](docs/tutorial_underground.md) -
 [calibrate and validate with actual data](docs/tutorial_actual_data.md). In the app, **F1** opens Getting started.
 
+## Every day
+
+*Today's fleet*, *What-if*, the *Shift brief* and the run history are described in
+[docs/daily_use.md](docs/daily_use.md); block grades in the sequence are carried to the crusher and dumps.
+
 ## Five-minute start with your own mine
 
 ```bash
@@ -124,6 +129,9 @@ element; the same seed always gives the same result.
 | `geooperate import-sequence PLAN.csv --template T.xlsx [--dest Ore=CR01] [--polygons B.geojson] [--levels]` | mining schedule export (or stope list) into the Sequence sheet; see [docs/import_sequence.md](docs/import_sequence.md) |
 | `geooperate demo [open-pit\|underground] [--copy DIR]` | open a packaged demo (or copy its site file); `--inputs DIR` writes template examples with their inputs |
 | `geooperate actual-templates -o DIR` | CSV templates for actual production and observed cycles |
+| `geooperate whatif S.json --scenario digger-down:EX01:4 [--scenario ...] [--fleet-status F.csv]` | what-if scenarios against the base case (digger down, trucks, road closed, crusher down, wet roads, today's fleet) |
+| `geooperate brief S.json [--fleet-status F.csv] [--scenario ...] -o B.html` | one-page shift brief for the morning meeting (print or save as PDF) |
+| `geooperate history add R.json --actual A.csv --file H.csv` / `history report --file H.csv` | run history: each simulated day next to the actual, accuracy trend |
 | `geooperate report RESULTS.json -o R.xlsx` | Excel report of a run (summary, trucks, diggers, routes, hourly, sequence) |
 | `geooperate calibrate --site S.json --observed C.csv -o S2.json` | runs, compares and adjusts the speed factor until every route's cycle is within 5 % (or `--results R.json` for one step from an exported run) |
 | `geooperate validate --results R.json --actual M.csv --date YYYY-MM-DD` | simulated vs actual production |

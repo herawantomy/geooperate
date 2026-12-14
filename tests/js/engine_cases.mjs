@@ -181,6 +181,23 @@ export default function cases(S) {
       ok(Math.max(...sim.trucks.map((t) => t.blockedS)) < 15 * 60, 'a truck was blocked for more than 15 min');
       ok(sim.cycles.filter((x) => x.t > 6 * 3600).length > 50, 'hauling stopped');
     }],
+    ['what-if: a digger down, a closed crusher and missing trucks lower the tonnes', (ok) => {
+      const c = structuredClone(base); c.durationH = 6;
+      const w = S.runWhatIf(c, [{ kind: 'digger-down', id: 'EX01', hours: 4 }, { kind: 'crusher-down', id: 'ROM', hours: 3 },
+        { kind: 'fleet-status', trucks: [c.fleet[0].id, c.fleet[1].id], loaders: [] }, { kind: 'trucks', route: c.fleet[0].route, delta: 2 }]);
+      const b = w.base.summary.tons, [down, crusher, fleet, more] = w.runs.map((r) => r.summary.tons);
+      ok(down < b && crusher < b && fleet < b, `base ${b}, down ${down}, crusher ${crusher}, fleet ${fleet}`);
+      ok(more >= b * 0.98, 'two more trucks moved clearly less');
+      ok(w.runs[1].kpis.byDump.ROM.closedWaitMin > 0, 'no wait recorded at the closed crusher');
+    }],
+    ['block grades are carried to the dumps', (ok) => {
+      const c = structuredClone(base); c.durationH = 4;
+      c.sequence = [{ seq: 1, digger: 'EX01', block: 'A1', material: 'Ore', tonnes: 200000, dest: 'ROM', grades: { Au_gpt: 2.5 } },
+        { seq: 1, digger: 'EX02', block: 'B1', material: 'Waste', tonnes: 200000, dest: 'EDUMP', grades: { Au_gpt: 0.1 } }];
+      const k = run(c, 4).kpis();
+      ok(Math.abs(k.byDump.ROM.grades.Au_gpt - 2.5) < 1e-6, `crusher grade ${k.byDump.ROM.grades.Au_gpt}`);
+      ok(Math.abs(k.byDump.ROM.metal.Au_gpt - k.byDump.ROM.tons * 2.5) < 1e-3, 'metal is not tonnes x grade');
+    }],
     ['a block with no road to its dump is skipped, not a crash', (ok) => {
       const c = structuredClone(base); c.durationH = 4; c.dt = 1;
       const net = S.buildNetwork(); net.nodes.ISLAND = { id: 'ISLAND', p: [5000, 5000, 300], kind: 'node' };

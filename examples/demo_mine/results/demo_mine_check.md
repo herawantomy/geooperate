@@ -22,3 +22,4 @@ Synthetic data only (fixed seeds). Made by build_demo_mine.py.
 | reconciliation GC_vs_true (Au, all months) | tonnes 1.02, grade 0.98, metal 1.01 |
 | reconciliation RES_vs_true (Au, all months) | tonnes 0.90, grade 0.87, metal 0.78 |
 | movements | 623 rows, 7.23 Mt from 2027-01-04 to 2027-09-15 |
+| plan grades | open-pit ore 1.12 Mt at 1.42 g/t Au (resource model); 24 stopes with grades |

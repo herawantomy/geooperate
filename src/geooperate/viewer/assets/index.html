@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GeoOperate</title>
-<link rel="stylesheet" href="styles.css?v=0.5.1">
+<link rel="stylesheet" href="styles.css?v=1.1.0">
 <script>try { const t = localStorage.getItem('geooperate.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <!-- libraries ship with the app (vendor/, MIT / ISC licences) so it runs with no internet -->
 <script src="vendor/lucide/lucide.min.js"></script>
@@ -121,6 +121,9 @@
       <button class="tool big" data-cmd="sequence" title="Mining sequence: planned vs simulated blocks per digger"><i data-lucide="gantt-chart-square"></i><span>Sequence</span></button>
       <button class="tool big" data-cmd="data-status" title="What the inputs rest on: actual, plan or assumed"><i data-lucide="badge-check"></i><span>Data status</span></button>
       <button class="tool big" data-cmd="scenarios"><i data-lucide="flask-conical"></i><span>Scenarios</span></button>
+      <button class="tool big" data-cmd="whatif" title="Digger down, trucks, road closed, crusher down, wet roads - against the base case"><i data-lucide="git-compare"></i><span>What-if</span></button>
+      <button class="tool big" data-cmd="fleet" title="Which trucks and loaders are available today"><i data-lucide="truck"></i><span>Today's fleet</span></button>
+      <button class="tool big" data-cmd="brief" title="One-page shift brief (print or save as PDF)"><i data-lucide="file-text"></i><span>Shift brief</span></button>
     </div><div class="glabel">Analysis and Reports</div></div>
 
     <div class="group"><div class="items">
@@ -235,6 +238,6 @@
 
 <div id="modal" class="hidden"><div class="mbox"><div class="mhead"><span id="mtitle"></span><button id="mclose"><i data-lucide="x"></i></button></div><div id="mbody"></div></div></div>
 
-<script type="module" src="app.js?v=0.5.1"></script>
+<script type="module" src="app.js?v=1.1.0"></script>
 </body>
 </html>

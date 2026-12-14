@@ -57,5 +57,5 @@ geooperate app --site site.json
 | Roads | rolling_resist_pct, max_grade_pct, haul_road_width_m, ramp_width_m, in_pit_radius_m, follow_gap_m, junction_clear_m, single_lane_ramps, trolley_on_ramp, trolley_kw | `roads` + road building (grade, widths; in-pit = within `in_pit_radius_m` of a digger when there is no `--detail`) |
 | Costs | diesel_per_l, electricity_per_kwh, truck_per_h, loader_per_h, currency | `costs` |
 | Variability | load_cv, spot_cv, dump_cv, speed_cv | `variability` |
-| Sequence | seq, digger, block, pit, bench_rl, material, tonnes, dest, ready_at_h, E, N, after (optional) | `sequence` |
+| Sequence | seq, digger, block, pit, bench_rl, material, tonnes, dest, ready_at_h, E, N, after (optional); grade columns such as Au_gpt, Cu_pct | `sequence` (with `grades`) |
 | Plan | start_date, shifts_per_day, days (used with a Sequence) | `plan` |

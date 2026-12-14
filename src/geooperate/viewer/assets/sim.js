@@ -216,6 +216,7 @@ export function findPath(net, from, to) {
     if (done.has(u)) continue; done.add(u);
     if (u === to) break;
     for (const st of net.adj[u] || []) {
+      if (net.closed?.has(st.edge)) continue;                        // road closed (what-if)
       const d = dist[u] + st.len;
       if (dist[st.to] === undefined || d < dist[st.to]) { dist[st.to] = d; prev[st.to] = { node: u, step: st }; queue.push(st.to); }
     }
@@ -317,6 +318,9 @@ const TRAVEL = new Set(['Travel Empty', 'Travel Loaded', 'Blocked']);
 export class Simulation {
   constructor(config, net = buildNetwork()) {
     this.cfg = config; this.net = net; this.rand = rng(config.seed);
+    // closed roads (what-if): the shared network remembers which roads are closed, routes are found again on change
+    const closed = [...new Set(config.closedEdges || [])].sort().join('|');
+    if ((net.closedKey || '') !== closed) { net.closed = new Set(closed ? closed.split('|') : []); net.closedKey = closed; net.pathCache = {}; }
     this.t = 0; this.end = config.durationH * 3600; this.warm = config.warmupH * 3600; this.done = false;
     this.var = config.variability || null;
     this.routes = structuredClone(config.routes);                 // may grow (sequence / dynamic dispatch)
@@ -326,7 +330,12 @@ export class Simulation {
       this.loaders[id] = { id, ...l, node: l.node || id, queue: [], serving: null, busyS: 0, idleS: 0, downS: 0, standbyS: 0, fuelL: 0,
         loads: 0, tons: 0, bcm: 0, waitS: 0, downUntil: 0, opS: 0, nextFailS: this.failAfter(l), tramUntil: 0, block: null, finished: false };
     }
-    for (const [id, d] of Object.entries(config.dumps)) this.dumps[id] = { id, ...d, queue: [], active: [], loads: 0, tons: 0, bcm: 0, binFreeAt: 0, waitBinS: 0 };
+    for (const [id, d] of Object.entries(config.dumps)) this.dumps[id] = { id, ...d, queue: [], active: [], loads: 0, tons: 0, bcm: 0, binFreeAt: 0, waitBinS: 0, closedUntil: 0, closedS: 0 };
+    // today's fleet status: loaders that are not available stay down the whole run
+    const un = config.unavailable || {};
+    for (const id of un.loaders || []) if (this.loaders[id]) this.loaders[id].downUntil = Infinity;
+    // timed events (what-if): a digger down or a dump / crusher closed for some hours
+    this.pending = [...(config.events || [])].map((e) => ({ ...e, at: (e.atH || 0) * 3600 })).sort((a, b) => a.at - b.at);
     this.log = []; this.series = []; this.events = []; this.cycles = []; this.alerts = []; this.blockLog = [];
     this.agg = { byMaterial: {}, byRoute: {} };                   // running totals of the cycles (kpis stays O(1) in run length)
     this.nextSample = 0; this.pendingAssign = {}; this.refuels = 0; this.repairs = 0;
@@ -346,7 +355,9 @@ export class Simulation {
     }
     this.windows = this.buildWindows();
     this.anyOneLane = Object.keys(net.edges).some((e) => this.oneLane(e));
-    this.trucks = config.fleet.filter((f) => this.routes[f.route] && !this.missing.includes(f.route)).map((f, i) => this.newTruck(f, i));
+    const outT = new Set(un.trucks || []);
+    this.trucks = config.fleet.filter((f) => this.routes[f.route] && !this.missing.includes(f.route) && !outT.has(f.id)).map((f, i) => this.newTruck(f, i));
+    if (outT.size || (un.loaders || []).length) this.note(`Not available today: ${[...outT, ...(un.loaders || [])].join(', ')}`);
     this.note('Simulation started');
     for (const r of this.missing) this.note(`Route "${r}" has no road between its digger and dump - its trucks are left out`);
   }
@@ -483,6 +494,16 @@ export class Simulation {
 
   step() {
     if (this.done) return;
+    while (this.pending.length && this.pending[0].at <= this.t) {
+      const e = this.pending.shift(), h = e.hours ?? 1;
+      if (e.type === 'loaderDown' && this.loaders[e.id]) {
+        const L = this.loaders[e.id]; L.downUntil = Math.max(L.downUntil, this.t + h * 3600);
+        this.note(`${e.id} down for ${h} h (planned event)`);
+      } else if (e.type === 'dumpClosed' && this.dumps[e.id]) {
+        const d = this.dumps[e.id]; d.closedUntil = Math.max(d.closedUntil, this.t + h * 3600);
+        this.note(`${d.name || e.id} closed for ${h} h (planned event)`);
+      }
+    }
     const dt = this.cfg.dt, ws = this.windowState(), m = this.measuring();
     // diggers: breakdowns, standby, accounting
     for (const L of Object.values(this.loaders)) {
@@ -602,6 +623,7 @@ export class Simulation {
         if ((tr.timer -= dt) <= 0) this.finishLoading(tr, loader);
         break;
       case 'Queue Dump': this.idle(tr, cls, dt);
+        if (this.t < dump.closedUntil) { if (this.measuring() && dump.queue[0] === tr) dump.closedS += dt; break; }   // dump / crusher closed
         if (dump.active.length < dump.spots && dump.queue[0] === tr) {
           if (dump.maxTph && dump.binFreeAt - this.t > 0) { if (this.measuring()) dump.waitBinS += dt; break; }   // crusher bin full
           dump.queue.shift(); dump.active.push(tr); this.setState(tr, 'Spotting Dump');
@@ -639,6 +661,7 @@ export class Simulation {
 
   finishLoading(tr, loader) {
     tr.payloadT = tr.targetT; loader.serving = null; tr.loaded = true;
+    tr.grades = loader.block?.grades || null; tr.block = loader.block?.block || null;   // grade per block (sequence)
     const dest = loader.block?.dest || this.routeOf(tr).dump;
     tr.dest = dest; tr.leg = this.leg(loader.node, dest) || this.leg(loader.node, this.routeOf(tr).dump);
     tr.s = 0; tr.heading = dest; this.newTrip(tr);
@@ -662,14 +685,19 @@ export class Simulation {
     if (dump.maxTph) dump.binFreeAt = Math.max(this.t, dump.binFreeAt) + tr.payloadT / dump.maxTph * 3600;
     if (this.measuring()) {
       dump.loads++; dump.tons += tr.payloadT; dump.bcm += bcm; tr.trips++; tr.tons += tr.payloadT; tr.bcm += bcm;
+      if (tr.grades) {                                               // metal by dump: tonnes x grade per element
+        dump.gradedT = (dump.gradedT || 0) + tr.payloadT; dump.metal ??= {};
+        for (const [g, v] of Object.entries(tr.grades)) dump.metal[g] = (dump.metal[g] || 0) + tr.payloadT * (+v || 0);
+      }
       const cyc = { t: this.t, truck: tr.id, route: tr.route, loader: this.routeOf(tr).loader, dest: dump.id, material: tr.material, tons: tr.payloadT, bcm,
+        block: tr.block || undefined, grades: tr.grades || undefined,
         parts: { ...tr.cycleParts }, total: this.t - tr.cycleStart };
       this.cycles.push(cyc);
       const am = (this.agg.byMaterial[cyc.material] ??= { tons: 0, bcm: 0, loads: 0 }); am.tons += cyc.tons; am.bcm += cyc.bcm; am.loads++;
       const ar = (this.agg.byRoute[cyc.route] ??= { loads: 0, tons: 0, bcm: 0, cycleS: 0 }); ar.loads++; ar.tons += cyc.tons; ar.bcm += cyc.bcm; ar.cycleS += cyc.total;
     }
     this.note(`${tr.id} dumped ${tr.payloadT.toFixed(1)} t at ${dump.name}`);
-    tr.cycleParts = {}; tr.cycleStart = this.t; tr.loaded = false; tr.payloadT = 0; tr.material = null; tr.lastDump = dump.id;
+    tr.cycleParts = {}; tr.cycleStart = this.t; tr.loaded = false; tr.payloadT = 0; tr.material = null; tr.lastDump = dump.id; tr.grades = null; tr.block = null;
     const home = tr.home && this.routes[tr.home] && this.loaders[this.routes[tr.home].loader];
     if (this.pendingAssign[tr.id]) { tr.route = this.pendingAssign[tr.id]; tr.home = tr.route; delete this.pendingAssign[tr.id]; this.note(`${tr.id} reassigned to ${tr.route}`); }
     else if (home && tr.home !== tr.route && this.canTakeBack(home)) {   // own digger repaired / ready again: go back
@@ -934,7 +962,9 @@ export class Simulation {
         block: l.block?.block ?? null, finished: l.finished };
       fuelL += l.fuelL;
     }
-    for (const d of Object.values(this.dumps)) byDump[d.id] = { id: d.id, name: d.name, loads: d.loads, tons: d.tons, bcm: d.bcm, queue: d.queue.length, binWaitMin: d.waitBinS / 60 };
+    for (const d of Object.values(this.dumps)) byDump[d.id] = { id: d.id, name: d.name, loads: d.loads, tons: d.tons, bcm: d.bcm, queue: d.queue.length, binWaitMin: d.waitBinS / 60, closedWaitMin: d.closedS / 60,
+      gradedT: d.gradedT || 0, metal: { ...(d.metal || {}) },          // tonnes with a grade and tonnes x grade per element
+      grades: Object.fromEntries(Object.entries(d.metal || {}).map(([g, m]) => [g, d.gradedT ? m / d.gradedT : 0])) };
     const c = this.cfg.costs;
     const truckHours = this.trucks.length * hours, loaderHours = Object.keys(this.loaders).length * hours;
     const costFuel = fuelL * c.dieselPerL, costElec = kwh * c.electricityPerKWh;
@@ -949,7 +979,7 @@ export class Simulation {
       byMaterial, byLoader, byDump, byTruck, byRoute, sequence: seq,
       costs: { fuel: costFuel, electricity: costElec, trucks: costTruck, loaders: costLoader, total: costTotal,
         perBcm: bcm ? costTotal / bcm : 0, perT: tons ? costTotal / tons : 0, perH: costTotal / hours },
-      blockedNow: this.trucks.filter((x) => x.state === 'Blocked').length };
+      blockedNow: this.trucks.filter((x) => x.state === 'Blocked').length, missingRoutes: [...this.missing] };
   }
 
   lastHour() {
@@ -1085,4 +1115,74 @@ export function runReplications(config, n = 10, net = null, hours = null) {
   return { n, runs, tons: pick((k) => k.tons), tPerH: pick((k) => k.tPerH), bcmPerH: pick((k) => k.bcmPerH), litresPerT: pick((k) => k.litresPerT),
     costPerT: pick((k) => k.costs.perT), truckAvailability: pick((k) => k.truckAvailability),
     cycleMin: pick((k) => { const r = Object.values(k.byRoute).filter((x) => x.loads); return r.length ? r.reduce((a, x) => a + x.avgCycleMin * x.loads, 0) / r.reduce((a, x) => a + x.loads, 0) : 0; }) };
+}
+
+// ------------------------------------------------------------------ what-if scenarios
+// one change to the configuration per scenario; the base case is the configuration as it is
+export const WHATIF_KINDS = {
+  'digger-down': 'Digger down for some hours',
+  'trucks': 'More or fewer trucks on a route',
+  'road-closed': 'Road closed',
+  'crusher-down': 'Crusher or dump closed for some hours',
+  'wet-roads': 'Wet roads (slower, more rolling resistance)',
+  'fleet-status': "Today's fleet: trucks and loaders not available",
+};
+export function whatIfLabel(s) {
+  switch (s.kind) {
+    case 'digger-down': return `${s.id} down ${s.hours} h${s.atH ? ` from ${s.atH} h` : ''}`;
+    case 'trucks': return `${s.delta > 0 ? '+' : ''}${s.delta} truck${Math.abs(s.delta) === 1 ? '' : 's'} on ${s.route}`;
+    case 'road-closed': return `road closed: ${(s.edges || []).join(', ')}`;
+    case 'crusher-down': return `${s.id} closed ${s.hours} h${s.atH ? ` from ${s.atH} h` : ''}`;
+    case 'wet-roads': return `wet roads (-${s.speedPct ?? 20} % speed)`;
+    case 'fleet-status': return `not available: ${[...(s.trucks || []), ...(s.loaders || [])].join(', ') || 'none'}`;
+    default: return s.label || s.kind;
+  }
+}
+export function applyWhatIf(config, s) {
+  const c = structuredClone(config);
+  switch (s.kind) {
+    case 'digger-down': (c.events ??= []).push({ type: 'loaderDown', id: s.id, atH: s.atH || 0, hours: s.hours ?? 4 }); break;
+    case 'crusher-down': (c.events ??= []).push({ type: 'dumpClosed', id: s.id, atH: s.atH || 0, hours: s.hours ?? 4 }); break;
+    case 'road-closed': c.closedEdges = [...new Set([...(c.closedEdges || []), ...(s.edges || [])])]; break;
+    case 'wet-roads':
+      c.calib = { ...(c.calib || {}), speedFactor: (c.calib?.speedFactor ?? 1) * (1 - (s.speedPct ?? 20) / 100) };
+      c.roads = { ...c.roads, rollingResistPct: (c.roads?.rollingResistPct ?? 2.5) + (s.rrAddPct ?? 1.5) }; break;
+    case 'fleet-status':
+      c.unavailable = { trucks: [...new Set([...(c.unavailable?.trucks || []), ...(s.trucks || [])])],
+        loaders: [...new Set([...(c.unavailable?.loaders || []), ...(s.loaders || [])])] }; break;
+    case 'trucks': {
+      const on = c.fleet.filter((f) => f.route === s.route);
+      if (s.delta < 0) { const drop = new Set(on.slice(s.delta).map((f) => f.id)); c.fleet = c.fleet.filter((f) => !drop.has(f.id)); }
+      else {
+        const tpl = on[0] || c.fleet[0]; if (!tpl) break;
+        for (let i = 0; i < s.delta; i++) c.fleet.push({ ...tpl, id: `${tpl.id}+${i + 1}`, route: s.route });
+      }
+      break;
+    }
+    default: throw new Error(`unknown what-if kind: ${s.kind}`);
+  }
+  return c;
+}
+// headline numbers of a run, for the comparison table
+export function whatIfSummary(k) {
+  const loads = Object.values(k.byRoute).filter((r) => r.loads);
+  const cyc = loads.length ? loads.reduce((a, r) => a + r.avgCycleMin * r.loads, 0) / loads.reduce((a, r) => a + r.loads, 0) : 0;
+  const st = k.stateTot || {}, tot = Object.values(st).reduce((a, b) => a + b, 0) || 1;
+  const queue = ((st['Queue Load'] || 0) + (st['Queue Dump'] || 0)) / tot;
+  const busiest = Object.values(k.byLoader).sort((a, b) => b.utilisation - a.utilisation)[0];
+  return { tons: k.tons, tPerH: k.tPerH, trips: k.trips, cycleMin: cyc, queuePct: queue * 100, costPerT: k.costs?.perT ?? 0,
+    noRoad: k.missingRoutes || [],
+    busiestLoader: busiest ? `${busiest.id} ${Math.round(busiest.utilisation * 100)} %` : '' };
+}
+// base case + each scenario (same seed), with the difference to the base case
+export function runWhatIf(config, scenarios, net = null, hours = null) {
+  const n = net || buildNetwork();
+  const base = runHeadless(config, hours, n), b = whatIfSummary(base);
+  const runs = scenarios.map((s) => {
+    const k = runHeadless(applyWhatIf(config, s), hours, n), m = whatIfSummary(k);
+    return { scenario: s, label: s.label || whatIfLabel(s), summary: m, kpis: k,
+      diffPct: { tons: b.tons ? (m.tons / b.tons - 1) * 100 : 0, cycleMin: b.cycleMin ? (m.cycleMin / b.cycleMin - 1) * 100 : 0 } };
+  });
+  n.closed = new Set(); n.closedKey = ''; n.pathCache = {};          // leave the shared network with all roads open
+  return { base: { summary: b, kpis: base }, runs };
 }

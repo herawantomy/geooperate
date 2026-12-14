@@ -2,15 +2,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Simulation, defaultConfig, buildNetwork, pointAt, terrainZ, siteTerrain, legBetween, travel, estimateCycles,
-  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=0.5.1';
-import { createBlockLayer } from './blocks.js?v=0.5.1';
+  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=1.1.0';
+import { createBlockLayer } from './blocks.js?v=1.1.0';
+import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=1.1.0';
 
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
-const fmt = (v, d = 0) => (v ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const hhmm = (s) => { s = Math.max(0, s); const h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
-const dhm = (s) => { const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60; return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`; };
-const p2 = (v) => String(v).padStart(2, '0');
+import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=1.1.0';
+import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=1.1.0';
 // calendar of a mining plan: sim hour h -> date (plan.startDate at the shift start clock + h); UTC so no daylight saving
 function planDate(h) {
   const d0 = cfg.plan?.startDate ? Date.parse(`${cfg.plan.startDate}T00:00:00Z`) : NaN;
@@ -26,37 +23,6 @@ function whenH(h, time = true) {
 // ================================================================== state
 // a site file (terrain + roads + configuration) replaces the built-in sample: index.html?site=<url>
 // or index.html?site=local:<key> for a site opened from disk (kept in this browser's IndexedDB)
-const siteStore = {
-  db: null,
-  open() {
-    if (this.db) return this.db;
-    this.db = new Promise((ok, fail) => {
-      const rq = indexedDB.open('geooperate', 1);
-      rq.onupgradeneeded = () => rq.result.createObjectStore('sites');
-      rq.onsuccess = () => ok(rq.result); rq.onerror = () => fail(rq.error);
-    });
-    return this.db;
-  },
-  async tx(mode, fn) {
-    const db = await this.open();
-    return new Promise((ok, fail) => { const t = db.transaction('sites', mode), rq = fn(t.objectStore('sites')); t.oncomplete = () => ok(rq?.result); t.onerror = () => fail(t.error); });
-  },
-  get(key) { return this.tx('readonly', (s) => s.get(key)); },
-  put(key, text) { return this.tx('readwrite', (s) => s.put(text, key)); },
-  del(key) { return this.tx('readwrite', (s) => s.delete(key)); },
-};
-const RECENT_KEY = 'geooperate.recentSites', RECENT_MAX = 10;
-function recentSites() { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } }
-function saveRecent(list) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* storage off */ } }
-function addRecent(name, ref) {
-  const list = [{ name, ref, when: new Date().toISOString() }, ...recentSites().filter((r) => r.ref !== ref)];
-  for (const r of list.slice(RECENT_MAX)) if (r.ref.startsWith('local:') && !list.slice(0, RECENT_MAX).some((k) => k.ref === r.ref)) siteStore.del(r.ref.slice(6)).catch(() => {});
-  saveRecent(list);
-}
-function dropRecent(ref) { saveRecent(recentSites().filter((r) => r.ref !== ref)); }
-const siteRef = (ref) => `?site=${encodeURIComponent(ref)}`;
-// packaged demo sites (src/geooperate/examples; `geooperate app` serves them at /examples/)
-const DEMO_SITES = [{ name: 'Demo Open Pit', ref: '../../examples/demo_open_pit.json' }, { name: 'Demo Underground', ref: '../../examples/demo_underground.json' }];
 // open a site.json from disk: keep it in IndexedDB, then restart the app on ?site=local:<key>
 async function openSiteFile(file) {
   if (!file) return;
@@ -895,7 +861,7 @@ function renderInsights() {
     case 'material':
       h = `<table class="tbl"><tr><th>Material</th><th>Loads</th><th>t</th><th>bcm</th></tr>${Object.entries(k.byMaterial).map(([m, v]) => `<tr><td><i style="display:inline-block;width:8px;height:8px;background:${cfg.materials[m].color}"></i> ${m}</td><td>${v.loads}</td><td>${fmt(v.tons)}</td><td>${fmt(v.bcm)}</td></tr>`).join('')}
         <tr><td><b>Total</b></td><td><b>${k.trips}</b></td><td><b>${fmt(k.tons)}</b></td><td><b>${fmt(k.bcm)}</b></td></tr></table>
-        <div class="sec">By destination</div><table class="tbl"><tr><th>Dump</th><th>Loads</th><th>t</th><th>Queue</th></tr>${Object.values(k.byDump).map((d) => `<tr><td>${d.name}</td><td>${d.loads}</td><td>${fmt(d.tons)}</td><td>${d.queue}</td></tr>`).join('')}</table>
+        <div class="sec">By destination</div><table class="tbl"><tr><th>Dump</th><th>Loads</th><th>t</th><th>Queue</th><th>Grade</th></tr>${Object.values(k.byDump).map((d) => `<tr><td>${d.name}</td><td>${d.loads}</td><td>${fmt(d.tons)}</td><td>${d.queue}</td><td>${Object.entries(d.grades || {}).map(([g, v]) => `${g.replace('_gpt', ' g/t').replace('_pct', ' %').replace('_ppm', ' ppm')} ${fmt(v, 2)}`).join(', ')}</td></tr>`).join('')}</table>
         <div class="sec">Cumulative</div><canvas class="mini" id="c1"></canvas>`;
       el.innerHTML = h; chart('#c1', S.map((p) => [p.t, p.bcm]), { yLabel: 'bcm', fill: true }); return;
     case 'performance':
@@ -1289,8 +1255,6 @@ else if (cfgDropped) setTimeout(() => modal('Site updated', '<p class="note">The
 function modal(title, html, after) { $('#mtitle').textContent = title; $('#mbody').innerHTML = html; $('#modal').classList.remove('hidden'); after?.(); }
 $('#mclose').onclick = () => $('#modal').classList.add('hidden');
 $('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); };
-function download(name, text, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
-function csv(rows) { return rows.map((r) => r.map((v) => (typeof v === 'string' && v.includes(',') ? `"${v}"` : v)).join(',')).join('\n'); }
 
 const tools = {
   timeline() {
@@ -1591,7 +1555,8 @@ const tools = {
       ${step(3, 'Your open pit', `${c('geooperate template -o my_pit.xlsx')}, fill it in (the README sheet explains each sheet), then ${c('geooperate new-site --surface ground.asc --template my_pit.xlsx -o my_pit.json')}.`)}
       ${step(4, 'Your underground mine', `Same template with the level ${c('RL')} of each loading point, then add ${c('--underground as_built.dxf')} (the survey's as-built solid).`)}
       ${step(5, 'Your plan', `${c('geooperate import-sequence plan.csv --template my_pit.xlsx')} brings in a schedule from your planning package; <b>Sequence</b> then shows plan vs simulated and the week picker jumps to any week.`)}
-      ${step(6, 'Trust the numbers', `<b>Data status</b> shows what is actual, plan or assumed. ${c('geooperate actual-templates')} gives CSVs for actual tonnes and cycle times; ${c('calibrate')} and ${c('validate')} compare with them.`)}
+      ${step(6, 'Every day', `<b>Today's fleet</b> (what is out), <b>What-if</b> (digger down, trucks, road closed, crusher down, wet roads, against the base case) and the <b>Shift brief</b> (one page, print to PDF). ${c('geooperate history')} keeps each day next to the actual.`)}
+      ${step(7, 'Trust the numbers', `<b>Data status</b> shows what is actual, plan or assumed. ${c('geooperate actual-templates')} gives CSVs for actual tonnes and cycle times; ${c('calibrate')} and ${c('validate')} compare with them.`)}
       <p class="note">Guides in the package's docs folder: tutorial_open_pit, tutorial_underground, tutorial_actual_data, underground, import_sequence, config_schema.</p>`);
   },
   'data-status'() {
@@ -1635,7 +1600,13 @@ function afterNewSim() {
   buildSites(); syncTruckMeshes(); for (const k of Object.keys(labels)) { labels[k].remove(); delete labels[k]; }
   running = true; populateRouteSelect(); fillWeekPicker(); lastLog = -1; dockTimer = 0;
 }
+// context for the daily-operations panels (ops.js)
+const opsCtx = { $, fmt, modal, download, cfg: () => cfg, net: () => net, siteName: () => site?.name || 'Sample pit',
+  setCfg: (c) => { cfg = c; saveLocalConfig(); resetSim(); }, close: () => $('#modal').classList.add('hidden') };
 const commands = {
+  whatif: () => openWhatIf(opsCtx),
+  fleet: () => openFleetStatus(opsCtx),
+  brief: () => openBrief(opsCtx),
   'toggle-inspector': () => { $('#rightpanel').classList.toggle('collapsed'); layoutPanels(); },
   'toggle-left': () => { $('#leftpanel').classList.toggle('collapsed'); layoutPanels(); },
   fullscreen: () => { document.body.classList.toggle('full'); },
@@ -1681,7 +1652,7 @@ function switchTab(tab) {
   if (tab === 'route') routeCommands()['r-profile'](); if (tab === 'design') designCommands()['d-select']();
 }
 // command search
-const cmdNames = { timeline: 'Timeline', sequence: 'Sequence plan', monitor: 'Monitor', report: 'Report', cycle: 'Cycle', sizer: 'Sizer', planner: 'Planner', scenarios: 'Scenarios', calibrate: 'Calibrate', assign: 'Assign', config: 'Config', 'view-top': 'Top view', 'view-iso': 'Isometric view', reset: 'Reset simulation', fast: 'Fast forward', theme: 'Toggle theme', save: 'Save project', open: 'Open project', 'open-site': 'Open site' };
+const cmdNames = { timeline: 'Timeline', sequence: 'Sequence plan', monitor: 'Monitor', report: 'Report', cycle: 'Cycle', sizer: 'Sizer', planner: 'Planner', scenarios: 'Scenarios', whatif: 'What-if', fleet: "Today's fleet", brief: 'Shift brief', calibrate: 'Calibrate', assign: 'Assign', config: 'Config', 'view-top': 'Top view', 'view-iso': 'Isometric view', reset: 'Reset simulation', fast: 'Fast forward', theme: 'Toggle theme', save: 'Save project', open: 'Open project', 'open-site': 'Open site' };
 $('#cmdsearch').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const q = e.target.value.toLowerCase(); const hit = Object.entries(cmdNames).find(([, n]) => n.toLowerCase().includes(q));

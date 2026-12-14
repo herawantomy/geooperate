@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Herawan
     given-names: Tomy Hidayat
-version: 1.0.0
+version: 1.1.0
 date-released: 2026-12-14
 license: MIT
 repository-code: "https://github.com/herawantomy/geooperate"

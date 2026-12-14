@@ -31,7 +31,13 @@ def _sheets(results: dict[str, Any]) -> dict[str, pd.DataFrame]:
     if k.get("byLoader"):
         out["Diggers"] = pd.DataFrame(k["byLoader"].values())
     if k.get("byDump"):
-        out["Dumps"] = pd.DataFrame(k["byDump"].values())
+        rows = []
+        for d in k["byDump"].values():                       # grades and metal as their own columns (Au_gpt, metal_Au_gpt ...)
+            r = {kk: v for kk, v in d.items() if kk not in ("grades", "metal")}
+            r.update({g: round(v, 4) for g, v in (d.get("grades") or {}).items()})
+            r.update({f"metal_{g}": round(v, 1) for g, v in (d.get("metal") or {}).items()})
+            rows.append(r)
+        out["Dumps"] = pd.DataFrame(rows)
     if not cyc.empty and "parts" in cyc:
         parts = pd.DataFrame([{col: sum(p.get(s, 0) for s in states) / 60 for col, states in PARTS.items()} for p in cyc.parts])
         c2 = pd.concat([cyc.drop(columns=["parts"]), parts], axis=1)
