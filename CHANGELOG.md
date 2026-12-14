@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 1.0.0 - 2026-12-14
+
+First public release. Versions 0.1 to 0.3 were internal development versions and were not released;
+everything below is new in 1.0.0 compared with the first internal version (0.1.0).
 
 ### Engine
 - A mining plan stops when every digger has finished its blocks (`stopWhenPlanDone`, on by default).
@@ -22,6 +25,7 @@
 - Cycle estimator uses the same acceleration and arrival rules as the simulation (within 0-5 % of it).
 
 ### Package
+- Published to PyPI from GitHub releases (trusted publishing, no stored token).
 - `geooperate --version`; CONTRIBUTING, SECURITY, issue and pull-request templates, Dependabot.
 - scikit-image and matplotlib are now dependencies (the underground network builder and its check picture need
   them; a plain install failed on `ug-network` and `new-site --underground`).

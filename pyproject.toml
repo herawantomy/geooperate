@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geooperate"
-version = "0.3.0"
+version = "1.0.0"
 description = "Open-source Python haulage simulator for open-pit and underground mines: load-haul-dump discrete-event simulation on a 3D road or tunnel network, fleet KPIs, scenario comparison and a browser 3D replay."
 readme = "README.md"
 license = "MIT"
@@ -16,7 +16,7 @@ keywords = ["mining", "haulage", "haul simulation", "load haul dump", "fleet man
             "truck shovel", "discrete event simulation", "cycle time", "fleet sizing", "open pit", "underground", "productivity",
             "3d visualization"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
   "Intended Audience :: End Users/Desktop",
   "Topic :: Scientific/Engineering",

@@ -5,7 +5,8 @@ type: software
 authors:
   - family-names: Herawan
     given-names: Tomy Hidayat
-version: 0.3.0
+version: 1.0.0
+date-released: 2026-12-14
 license: MIT
 repository-code: "https://github.com/herawantomy/geooperate"
 keywords: [mining, haulage, simulation, load-haul-dump, fleet sizing, open pit, underground]

@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Security fixes go into the latest 0.x release.
+Security fixes go into the latest 1.x release.
 
 | Version | Supported |
 |---|---|
-| latest 0.x | yes |
+| latest 1.x | yes |
 | older | no, please upgrade |
 
 ## Reporting a vulnerability
