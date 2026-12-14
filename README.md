@@ -156,7 +156,7 @@ GeoOperate reads and writes the formats of its sister tools (all optional extras
 ```bash
 pip install -e ".[dev]"
 pytest                      # Python tests
-node --test tests/js/       # engine tests (or open tests/js/run.html in a browser via any local web server)
+node --test tests/js/engine.test.mjs       # engine tests (or open tests/js/run.html in a browser via any local web server)
 ```
 
 MIT licence. Maintainer: Tomy Hidayat Herawan.

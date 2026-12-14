@@ -22,7 +22,7 @@ python -m pip install -e ".[dev,run]"
 ruff check src tests --ignore E702,E701
 mypy
 pytest
-node --test tests/js/        # engine tests (or open tests/js/run.html through any local web server)
+node --test tests/js/engine.test.mjs        # engine tests (or open tests/js/run.html through any local web server)
 ```
 
 The same checks run on every pull request (see `.github/workflows/ci.yml`). A pull request must pass all of them.

@@ -1,4 +1,4 @@
-// Engine test cases for sim.js. Shared by the Node runner (CI: node --test tests/js) and the browser runner
+// Engine test cases for sim.js. Shared by the Node runner (CI: node --test tests/js/engine.test.mjs) and the browser runner
 // (tests/js/run.html), so the same checks run with or without Node installed.
 export default function cases(S) {
   const run = (cfg, hours) => { const c = structuredClone(cfg); c.durationH = hours; c.dt = 1; const sim = new S.Simulation(c, S.buildNetwork()); while (!sim.done) sim.step(); return sim; };

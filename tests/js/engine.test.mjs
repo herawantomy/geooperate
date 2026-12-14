@@ -1,4 +1,4 @@
-// Node runner: node --test tests/js
+// Node runner: node --test tests/js/engine.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../../src/geooperate/viewer/assets/sim.js';
