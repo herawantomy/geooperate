@@ -86,7 +86,7 @@ jobs:
           & $go demo underground --copy .; if ($LASTEXITCODE) { exit 1 }
           & $py -c "import geooperate, pathlib; a = pathlib.Path(geooperate.__file__).parent / 'viewer' / 'assets'; [(a / p).resolve(strict=True) for p in ('index.html', 'sim.js', 'vendor/three/three.module.js', 'vendor/lucide/lucide.min.js')]"
           if ($LASTEXITCODE) { exit 1 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
