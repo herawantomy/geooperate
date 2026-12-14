@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoOperate</title>
+<link rel="stylesheet" href="styles.css?v=0.5.1">
+<script>try { const t = localStorage.getItem('geooperate.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<!-- libraries ship with the app (vendor/, MIT / ISC licences) so it runs with no internet -->
+<script src="vendor/lucide/lucide.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<!-- ===================================================== top bar -->
+<header id="topbar">
+  <div class="brand" title="GeoOperate">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="var(--accent)"/>
+      <path d="M5 21 L11 13 L15 18 L19 11 L27 21 Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="11" cy="24.5" r="1.8" fill="var(--accent2)"/><circle cx="21" cy="24.5" r="1.8" fill="var(--accent2)"/>
+      <path d="M8 24.5 h16" stroke="var(--accent2)" stroke-width="1.6"/>
+    </svg>
+    <span class="bname">GeoOperate</span>
+  </div>
+  <nav id="maintabs">
+    <button data-tab="design">Design</button>
+    <button data-tab="simulate" class="active">Simulate</button>
+    <button data-tab="route">Route Analyzer</button>
+  </nav>
+  <div class="projname" id="projname">Sample Pit A</div>
+  <select id="weekpick" class="weekpick hidden" title="Mining plan: start the live run at the beginning of a week (the weeks before run in the background)"></select>
+  <span id="weekmsg" class="weekmsg"></span>
+  <div class="search"><i data-lucide="search"></i><input id="cmdsearch" placeholder="Search commands"><kbd>Ctrl K</kbd></div>
+  <div class="topright">
+    <span id="sitebadge" class="badge" title="What is open: the built-in sample, a packaged demo or your site">Sample</span>
+    <button class="icon" title="Undo configuration change (Ctrl+Z)" data-cmd="undo" disabled><i data-lucide="undo-2"></i></button>
+    <button class="icon" title="Redo (Ctrl+Y)" data-cmd="redo" disabled><i data-lucide="redo-2"></i></button>
+    <span class="vsep"></span>
+    <button class="icon" title="New project" data-cmd="new"><i data-lucide="file-plus-2"></i></button>
+    <button class="icon" title="Open project" data-cmd="open"><i data-lucide="folder-open"></i></button>
+    <button class="icon" title="Open site… (a site.json from disk; or drop it on the window)" data-cmd="open-site"><i data-lucide="map"></i></button>
+    <button class="icon" title="Save project" data-cmd="save"><i data-lucide="save"></i></button>
+    <button class="icon" title="Export results" data-cmd="report"><i data-lucide="file-down"></i></button>
+    <button class="icon" title="Full screen 3D (F)" data-cmd="fullscreen"><i data-lucide="maximize-2"></i></button>
+    <button class="icon" title="Light / dark theme" data-cmd="theme"><i data-lucide="sun-moon"></i></button>
+    <button class="icon" title="Getting started (F1)" data-cmd="help"><i data-lucide="circle-help"></i></button>
+  </div>
+</header>
+
+<!-- ===================================================== ribbons -->
+<section id="ribbon">
+  <!-- SIMULATE ribbon -->
+  <div class="ribbon" data-for="simulate">
+    <div class="group"><div class="items"><div class="stack">
+      <button class="tool small active" data-cmd="toggle-inspector" id="btnInspector"><i data-lucide="panel-right"></i>Inspector</button>
+      <button class="tool small active" data-cmd="toggle-activity" id="btnActivity"><i data-lucide="activity"></i>Activity Panel</button>
+    </div></div><div class="glabel">Panel</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="fit"><i data-lucide="maximize"></i><span>Fit All</span></button>
+      <div class="stack">
+        <button class="tool small" data-cmd="zoom-in"><i data-lucide="zoom-in"></i>Zoom In</button>
+        <button class="tool small" data-cmd="zoom-out"><i data-lucide="zoom-out"></i>Zoom Out</button>
+        <button class="tool small" data-cmd="zoom-sel"><i data-lucide="scan"></i>Zoom Selected</button>
+      </div>
+    </div><div class="glabel">Zoom</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big active" data-cmd="view-camera" id="btnCamera"><i data-lucide="video"></i><span>Camera</span></button>
+      <button class="tool big" data-cmd="view-top"><i data-lucide="square"></i><span>Top</span></button>
+      <div class="stack">
+        <button class="tool small" data-cmd="view-north"><i data-lucide="arrow-up"></i>North</button>
+        <button class="tool small" data-cmd="view-east"><i data-lucide="arrow-right"></i>East</button>
+        <button class="tool small" data-cmd="view-iso"><i data-lucide="box"></i>Isometric</button>
+      </div>
+      <button class="tool big" data-cmd="display"><i data-lucide="palette"></i><span>Display</span></button>
+      <div class="stack">
+        <button class="tool small" data-cmd="blocks" id="btnBlocks"><i data-lucide="boxes"></i>Block model</button>
+        <button class="tool small" data-cmd="blocks-config"><i data-lucide="settings-2"></i>Blocks…</button>
+      </div>
+    </div><div class="glabel">View</div></div>
+
+    <div class="group"><div class="items"><div class="stack">
+      <button class="tool small" data-cmd="colormap-config"><i data-lucide="settings-2"></i>Configure</button>
+      <button class="tool small" data-cmd="toggle-legend" id="btnLegend"><i data-lucide="list"></i><span>Hide Legend</span></button>
+      <select id="colormap">
+        <option value="status">Status</option><option value="uniform">Uniform</option><option value="state">State</option>
+        <option value="speed">Speed</option><option value="payload">Payload</option>
+        <option value="fuel">Fuel rate</option><option value="fleet">Fleet</option>
+      </select>
+    </div></div><div class="glabel">Color Map</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="select"><i data-lucide="mouse-pointer-2"></i><span>Select</span></button>
+    </div><div class="glabel">Select</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big play" data-cmd="play" id="btnPlay"><i data-lucide="circle-pause"></i><span>Pause</span></button>
+      <button class="tool big" data-cmd="stop"><i data-lucide="circle-stop"></i><span>Stop</span></button>
+      <button class="tool big" data-cmd="reset"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
+      <button class="tool big" data-cmd="step"><i data-lucide="skip-forward"></i><span>Step</span></button>
+      <button class="tool big" data-cmd="fast"><i data-lucide="fast-forward"></i><span>Fast</span></button>
+      <div class="speedbox">
+        <label>Run speed <input type="number" id="runspeed" value="4" min="1" max="200"> &times;</label>
+        <input type="range" id="runspeedslider" min="1" max="200" value="4">
+      </div>
+    </div><div class="glabel">Simulation</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="timeline"><i data-lucide="gantt-chart"></i><span>Timeline</span></button>
+      <button class="tool big" data-cmd="monitor"><i data-lucide="clipboard-list"></i><span>Monitor</span></button>
+      <button class="tool big" data-cmd="report"><i data-lucide="file-text"></i><span>Report</span></button>
+      <button class="tool big" data-cmd="cycle"><i data-lucide="refresh-ccw"></i><span>Cycle</span></button>
+      <button class="tool big" data-cmd="sizer"><i data-lucide="truck"></i><span>Sizer</span></button>
+      <button class="tool big" data-cmd="planner"><i data-lucide="calendar-range"></i><span>Planner</span></button>
+      <button class="tool big" data-cmd="sequence" title="Mining sequence: planned vs simulated blocks per digger"><i data-lucide="gantt-chart-square"></i><span>Sequence</span></button>
+      <button class="tool big" data-cmd="data-status" title="What the inputs rest on: actual, plan or assumed"><i data-lucide="badge-check"></i><span>Data status</span></button>
+      <button class="tool big" data-cmd="scenarios"><i data-lucide="flask-conical"></i><span>Scenarios</span></button>
+    </div><div class="glabel">Analysis and Reports</div></div>
+
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="calibrate"><i data-lucide="crosshair"></i><span>Calibrate</span></button>
+      <button class="tool big" data-cmd="assign"><i data-lucide="clipboard-check"></i><span>Assign</span></button>
+      <button class="tool big" data-cmd="config"><i data-lucide="sliders-horizontal"></i><span>Config</span></button>
+    </div><div class="glabel">Operations</div></div>
+  </div>
+
+  <!-- DESIGN ribbon -->
+  <div class="ribbon hidden" data-for="design">
+    <div class="group"><div class="items">
+      <button class="tool big active" data-cmd="d-select"><i data-lucide="mouse-pointer-2"></i><span>Select</span></button>
+      <button class="tool big" data-cmd="d-road"><i data-lucide="route"></i><span>Draw Road</span></button>
+      <button class="tool big" data-cmd="d-node"><i data-lucide="circle-dot"></i><span>Add Node</span></button>
+      <button class="tool big" data-cmd="d-delete"><i data-lucide="trash-2"></i><span>Delete</span></button>
+    </div><div class="glabel">Road Network</div></div>
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="d-loader"><i data-lucide="pickaxe"></i><span>Loader</span></button>
+      <button class="tool big" data-cmd="d-dump"><i data-lucide="mountain"></i><span>Dump</span></button>
+      <button class="tool big" data-cmd="d-park"><i data-lucide="square-parking"></i><span>Park</span></button>
+      <button class="tool big" data-cmd="d-fuelbay"><i data-lucide="fuel"></i><span>Fuel Bay</span></button>
+    </div><div class="glabel">Sites</div></div>
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="d-rules"><i data-lucide="gauge"></i><span>Speed Zones</span></button>
+      <button class="tool big" data-cmd="d-stops"><i data-lucide="octagon"></i><span>Intersections</span></button>
+    </div><div class="glabel">Traffic Rules</div></div>
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="d-surface"><i data-lucide="map"></i><span>Surface</span></button>
+      <button class="tool big" data-cmd="d-roads"><i data-lucide="file-spreadsheet"></i><span>Roads CSV</span></button>
+      <button class="tool big" data-cmd="d-fleet"><i data-lucide="truck"></i><span>Fleet</span></button>
+    </div><div class="glabel">Import</div></div>
+  </div>
+
+  <!-- ROUTE ANALYZER ribbon -->
+  <div class="ribbon hidden" data-for="route">
+    <div class="group"><div class="items">
+      <label class="rlabel">Route <select id="routeSelect"></select></label>
+      <label class="rlabel">Truck class <select id="routeTruck"></select></label>
+    </div><div class="glabel">Route</div></div>
+    <div class="group"><div class="items">
+      <button class="tool big" data-cmd="r-profile"><i data-lucide="chart-line"></i><span>Profile</span></button>
+      <button class="tool big" data-cmd="r-segments"><i data-lucide="table"></i><span>Segments</span></button>
+      <button class="tool big" data-cmd="r-export"><i data-lucide="download"></i><span>Export CSV</span></button>
+    </div><div class="glabel">Analyze</div></div>
+  </div>
+</section>
+
+<!-- ===================================================== main -->
+<main id="main">
+  <aside id="leftpanel">
+    <div class="ptabs">
+      <button class="active" data-ltab="insights">Live Insights</button>
+      <button data-ltab="tree">Project Tree</button>
+      <button class="collapse" data-cmd="toggle-left" title="Hide panel"><i data-lucide="panel-left-close"></i></button>
+    </div>
+    <div id="insightTabs" class="chips">
+      <button class="active" data-itab="production">Production</button>
+      <button data-itab="assignments">Assignments</button>
+      <button data-itab="lasthour">Last hour</button>
+      <button data-itab="material">Material</button>
+      <button data-itab="performance">Performance</button>
+      <button data-itab="states">States</button>
+      <button data-itab="fuel">Fuel</button>
+      <button data-itab="electricity">Electricity</button>
+      <button data-itab="costs">Costs</button>
+    </div>
+    <div id="insights" class="pscroll"></div>
+    <div id="tree" class="pscroll hidden"></div>
+  </aside>
+
+  <section id="center">
+   <div id="stage">
+    <div id="viewport"></div>
+    <div id="legend" class="legend"></div>
+    <button class="edgebtn left hidden" data-cmd="toggle-left" id="openLeft" title="Show Live Insights"><i data-lucide="panel-left-open"></i></button>
+    <button class="edgebtn right hidden" data-cmd="toggle-inspector" id="openRight" title="Show Inspector"><i data-lucide="panel-right-open"></i></button>
+    <div id="compass" title="Reset to north"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 L16 13 L12 11 L8 13 Z" fill="#dc2626"/><path d="M12 21 L8 11 L12 13 L16 11 Z" fill="#94a3b8"/></svg></div>
+    <div id="axes" title="Axes: E (east), N (north), Z (up) - turns with the view"><svg viewBox="0 0 44 44" width="52" height="52"><circle cx="22" cy="22" r="21" fill="var(--overlay)" opacity="0.8"/><line id="ax-e" x1="22" y1="22" x2="38" y2="22" stroke="#22c55e" stroke-width="2.4" stroke-linecap="round"/><line id="ax-n" x1="22" y1="22" x2="22" y2="6" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"/><line id="ax-z" x1="22" y1="22" x2="22" y2="10" stroke="#3b82f6" stroke-width="2.4" stroke-linecap="round"/><text id="ax-et" font-size="8" font-weight="700" fill="#22c55e">E</text><text id="ax-nt" font-size="8" font-weight="700" fill="#ef4444">N</text><text id="ax-zt" font-size="8" font-weight="700" fill="#3b82f6">Z</text></svg></div>
+    <div id="minimapwrap"><canvas id="minimap" width="260" height="190"></canvas><button class="mmbtn" data-cmd="toggle-minimap" title="Larger minimap"><i data-lucide="expand"></i></button></div>
+    <div id="scalebar"><div id="scaleline"></div><span id="scaletext">10 m</span></div>
+   </div>
+    <div id="dock">
+      <div class="dtabs">
+        <button class="active" data-dtab="log">Activity Log</button><button data-dtab="cycle">Cycle Estimator</button>
+        <button data-dtab="timeline">State Timeline</button><button data-dtab="plan">Plan</button><button data-dtab="validation">Validation</button>
+        <button class="collapse" data-cmd="toggle-activity" title="Show / hide"><i data-lucide="chevrons-up-down"></i></button>
+      </div>
+      <div id="dockbody"></div>
+    </div>
+    <div id="routeview" class="hidden"></div>
+    <div id="designview" class="hidden"></div>
+  </section>
+
+  <aside id="rightpanel">
+    <div class="ptitle"><span>Inspector</span><button class="collapse" data-cmd="toggle-inspector" title="Hide panel"><i data-lucide="panel-right-close"></i></button></div>
+    <div id="inspector" class="pscroll"></div>
+  </aside>
+</main>
+
+
+<!-- ===================================================== status bar -->
+<footer id="statusbar">
+  <span id="sb-state"><i class="dot"></i>Running</span>
+  <span>Sim time <b id="sb-sim">06:00</b></span>
+  <span>Elapsed <b id="sb-elapsed">0d 00h 00m</b></span>
+  <span>Warm-up <b id="sb-warm">0d 00h 30m</b></span>
+  <span>Duration <b id="sb-dur">12 h</b></span>
+  <span class="grow"></span>
+  <span id="sb-cursor">E - N - Z -</span>
+</footer>
+
+<div id="modal" class="hidden"><div class="mbox"><div class="mhead"><span id="mtitle"></span><button id="mclose"><i data-lucide="x"></i></button></div><div id="mbody"></div></div></div>
+
+<script type="module" src="app.js?v=0.5.1"></script>
+</body>
+</html>

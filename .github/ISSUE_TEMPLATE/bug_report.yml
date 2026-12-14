@@ -1,0 +1,41 @@
+name: Bug report
+description: Something gives a wrong result, an error, a crash, or trucks that stop moving
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not attach real company data (site files built from a real mine, surveys,
+        fleet lists, dispatch or production records, coordinates of a real operation). Please show the problem on a
+        packaged demo (`geooperate demo open-pit --copy DIR`) or a small made-up site instead.
+        Security problems: use Security → Report a vulnerability.
+  - type: input
+    id: version
+    attributes:
+      label: GeoOperate version
+      description: output of `geooperate --version`, and the viewer version shown in the browser tab (`?v=`)
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [App (browser), Command line, Python API, Engine (simulation result)]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (synthetic site only)
+      description: which site, settings changed, how many hours run, and the last lines of the Activity Log
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Windows / Linux / macOS version, browser, Python version

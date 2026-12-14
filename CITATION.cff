@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use GeoOperate, please cite it as below."
+title: "GeoOperate: open-source haulage simulation for open-pit and underground mines"
+type: software
+authors:
+  - family-names: Herawan
+    given-names: Tomy Hidayat
+version: 0.3.0
+license: MIT
+repository-code: "https://github.com/herawantomy/geooperate"
+keywords: [mining, haulage, simulation, load-haul-dump, fleet sizing, open pit, underground]

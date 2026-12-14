@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8"><title>GeoOperate engine tests</title>
+<style>body{font:14px system-ui;margin:20px} .ok{color:#15803d} .bad{color:#b91c1c}</style>
+<h3>GeoOperate engine tests</h3><ul id="out"></ul><p id="sum"></p>
+<script type="module">
+// Browser runner: serve the repo root and open /tests/js/run.html
+const bust = `?t=${Date.now()}`;                                  // always test the files on disk, not a cached copy
+const S = await import('../../src/geooperate/viewer/assets/sim.js' + bust);
+const cases = (await import('./engine_cases.mjs' + bust)).default;
+const out = document.getElementById('out'); let pass = 0, fail = 0;
+window.results = [];
+for (const [name, fn] of cases(S)) {
+  const errs = []; const t0 = performance.now();
+  try { fn((c, m) => { if (!c) errs.push(m); }); } catch (e) { errs.push(String(e)); }
+  const good = !errs.length; good ? pass++ : fail++;
+  window.results.push({ name, good, errs, ms: Math.round(performance.now() - t0) });
+  out.insertAdjacentHTML('beforeend', `<li class="${good ? 'ok' : 'bad'}">${good ? 'PASS' : 'FAIL'} ${name}${good ? '' : ' - ' + errs.join('; ')}</li>`);
+}
+document.getElementById('sum').textContent = `${pass} passed, ${fail} failed`;
+window.done = true;
+</script>

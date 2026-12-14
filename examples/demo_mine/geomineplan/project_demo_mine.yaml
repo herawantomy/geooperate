@@ -1,0 +1,39 @@
+# Demo Mine: the shared synthetic demo of MineGeo, GeoMinePlan and GeoOperate (all numbers made up).
+# Block model = the kriged resource model (au, ag g/t; domain = geotechnical west/east, geology = LENS/HOST).
+name: Demo Mine
+inputs: {topography: topography.csv.gz, blocks: block_model.csv.gz}
+plan:
+  geotech:
+    default: {batter_max: 75, ira_max: 55, overall_max: 50, berm_min: 5}
+    east: {batter_max: 70, ira_max: 50, overall_max: 45, berm_min: 6}
+  commodities:
+  - {column: au, unit: g/t, price: 2300.0, recovery: 0.9, selling_cost: 0.02}
+  mining_cost_ore: 3.0
+  mining_cost_waste: 2.5
+  mining_cost_per_bench: 0.03
+  processing_cost: 18.0
+  ga_cost: 4.0
+  dilution: 0.05
+  mining_recovery: 0.95
+  truck_width: 5
+  min_mining_width: 30
+  ramp_grade_max: 10.0
+  currency: USD
+design:
+  floor:
+  - [540.0, 520.0]
+  - [660.0, 520.0]
+  - [680.0, 600.0]
+  - [660.0, 690.0]
+  - [540.0, 690.0]
+  - [520.0, 600.0]
+  floor_rl: 300.0
+  bench_height: 10.0
+  batter: 65.0
+  berm: 6.0
+  ramp_width: 20.0
+  ramp_grade: 10.0
+  sectors: []
+  name: Demo Mine pit
+  ramp_az: 180.0
+  ramp_dir: 1.0

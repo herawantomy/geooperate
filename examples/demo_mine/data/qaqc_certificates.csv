@@ -1,0 +1,7 @@
+standard_id,grade,certified,sd
+DM-STD-L,Au_gpt,0.52,0.03
+DM-STD-L,Ag_gpt,3.4,0.25
+DM-STD-M,Au_gpt,1.48,0.06
+DM-STD-M,Ag_gpt,9.6,0.5
+DM-STD-H,Au_gpt,4.95,0.17
+DM-STD-H,Ag_gpt,30.5,1.3
