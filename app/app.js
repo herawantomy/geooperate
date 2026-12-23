@@ -73,6 +73,9 @@ let sim = new Simulation(cfg, net);
 const ORIGIN = net.origin || [0, 0];
 let running = true, runSpeed = 4, selected = { kind: 'project', id: null }, colorMode = 'status', camMode = 'free';
 let scenarios = [], insightTab = 'production', legendOn = true, extraRoutes = [];
+// legend / minimap minimised (remembered; on a narrow screen both start minimised)
+const ovMin = (k) => { const v = localStorage.getItem(`geooperate.${k}Min`); return v === null ? innerWidth <= 720 : v === '1'; };
+let legendMin = ovMin('legend'), minimapMin = ovMin('minimap');
 let planWeek = null, ffToken = 0, planRun = null;      // week of the plan the live run started from; background-run guard
 // truck status colours: the engine's four plus Down (red-brown) and Standby (grey)
 const STATUS_X = { ...STATUS_COLORS, down: '#8b3a1e', standby: '#6b7280' };
@@ -610,6 +613,11 @@ function renderLegend() {
   else if (colorMode === 'status') el.innerHTML = '<b>Haul trucks</b><br>' + [['empty', 'Truck empty'], ['loaded', 'Truck loaded'], ['blocked', 'Truck blocked'], ['idle', 'Truck idle'], ['standby', 'Standby (break, blast, shift change)'], ['down', 'Down (repair)']].map(([k, n]) => `<i style="background:${STATUS_X[k]}"></i>${n}`).join('<br>');
   else if (colorMode === 'uniform') el.innerHTML = '<b>Haul trucks</b><br><i style="background:#f5b800"></i>Truck<br><i style="background:#facc15"></i>Dump<br><i style="background:#e0a96d"></i>ROM pad<br><i style="background:#dc2626"></i>Stop sign';
   else el.innerHTML = `<b>${{ speed: 'Speed (km/h)', payload: 'Payload (%)', fuel: 'Fuel rate' }[colorMode]}</b><br><div style="width:120px;height:10px;background:linear-gradient(90deg,${heat(0)},${heat(.5)},${heat(1)})"></div><span style="font-size:10px">low &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; high</span>`;
+  const title = el.querySelector('b'), lb = document.createElement('div'); lb.className = 'lgbody';
+  while (title && title.nextSibling) lb.appendChild(title.nextSibling);
+  el.append(lb);
+  el.insertAdjacentHTML('afterbegin', `<button class="ovmin" data-cmd="min-legend" title="${legendMin ? 'Show the legend' : 'Minimise the legend'}">${legendMin ? '+' : '&minus;'}</button>`);
+  el.classList.toggle('min', legendMin);
 }
 
 // ================================================================== camera views
@@ -1032,8 +1040,14 @@ function renderStatus() {
   const playing = running && !sim.done;
   if (playing !== lastPlaying) { lastPlaying = playing; $('#btnPlay').innerHTML = playing ? '<i data-lucide="circle-pause"></i><span>Pause</span>' : '<i data-lucide="circle-play"></i><span>Play</span>'; icons(); }
 }
+function applyMinimapMin() {
+  const w = $('#minimapwrap'), b = $('#mmmin'); if (!w || !b) return;
+  w.classList.toggle('min', minimapMin); b.innerHTML = minimapMin ? 'Map +' : '&minus;';
+  b.title = minimapMin ? 'Show the minimap' : 'Minimise the minimap'; if (!minimapMin) drawMinimap();
+}
 function drawMinimap() {
   const c = $('#minimap'), W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;                                   // minimised or hidden
   if (c.width !== W * 2) { c.width = W * 2; c.height = H * 2; }
   const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
   const pts = Object.values(net.edges).flatMap((e) => e.pts);
@@ -1611,6 +1625,8 @@ const commands = {
   'toggle-left': () => { $('#leftpanel').classList.toggle('collapsed'); layoutPanels(); },
   fullscreen: () => { document.body.classList.toggle('full'); },
   'toggle-minimap': () => { $('#minimapwrap').classList.toggle('big'); },
+  'min-legend': () => { legendMin = !legendMin; localStorage.setItem('geooperate.legendMin', legendMin ? '1' : '0'); renderLegend(); },
+  'min-minimap': () => { minimapMin = !minimapMin; localStorage.setItem('geooperate.minimapMin', minimapMin ? '1' : '0'); applyMinimapMin(); },
   'toggle-activity': () => { $('#dock').classList.toggle('collapsed'); $('#btnActivity').classList.toggle('active', !$('#dock').classList.contains('collapsed')); lastLog = -1; dockTimer = 0; },
   display: () => tools.display(),
   blocks: () => { if (!blockLayer) { modal('Block model', '<p class="note">This site has no block model. Site files can carry one (geooperate from-geomineplan adds the block model of the project).</p>'); return; } setBlocks(!blockLayer.visible); },
@@ -1639,6 +1655,7 @@ const commands = {
   ...designCommands(), ...routeCommands(),
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && commands[b.dataset.cmd]) commands[b.dataset.cmd](); });
+applyMinimapMin();
 $('#colormap').onchange = (e) => { colorMode = e.target.value; renderLegend(); };
 $('#runspeed').oninput = (e) => { runSpeed = Math.max(1, +e.target.value || 1); $('#runspeedslider').value = runSpeed; };
 $('#runspeedslider').oninput = (e) => { runSpeed = +e.target.value; $('#runspeed').value = runSpeed; };
