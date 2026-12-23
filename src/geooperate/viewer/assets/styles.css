@@ -131,8 +131,10 @@ body.full .edgebtn { display: none; }
 #scaleline { height: 6px; border: 1.5px solid currentColor; border-top: 0; width: 60px; }
 .legend { position: absolute; left: 10px; top: 10px; background: var(--overlay); color: var(--overlay-text); border-radius: 8px; padding: 7px 9px; font-size: 11px; box-shadow: var(--shadow); line-height: 1.6; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-.edgebtn { position: absolute; top: 56px; z-index: 3; border: 0; background: var(--overlay); color: var(--text); border-radius: 6px; padding: 5px; box-shadow: var(--shadow); display: grid; }
-.edgebtn.left { left: 10px; } .edgebtn.right { right: 54px; top: 10px; }
+/* show-panel tabs: both on the edges of the 3D view, same height, vertically centred */
+.edgebtn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; border: 0; background: var(--overlay); color: var(--text); padding: 10px 4px; box-shadow: var(--shadow); display: grid; cursor: pointer; }
+.edgebtn.left { left: 0; border-radius: 0 8px 8px 0; } .edgebtn.right { right: 0; border-radius: 8px 0 0 8px; }
+@media (max-width: 720px) { .edgebtn { padding: 16px 6px; } }
 .label3d { position: absolute; transform: translate(-50%, -100%); cursor: pointer; background: var(--overlay); color: var(--overlay-text); border-radius: 9px; padding: 1px 7px 1px 3px; font-size: 10px; font-weight: 600; white-space: nowrap; pointer-events: auto; box-shadow: var(--shadow); display: flex; gap: 4px; align-items: center; }
 .label3d i { width: 13px; height: 13px; border-radius: 4px; display: inline-block; }
 .label3d.site { padding: 1px 7px; font-weight: 500; }
