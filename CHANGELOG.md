@@ -4,6 +4,7 @@
 
 - Clicking or tapping a truck - its name label or the truck itself - switches to that truck's camera. Taps are read
   from pointer events, so they work on touch screens where the orbit controls swallow the click; finger-sized labels.
+- Clicking or tapping a loader, dump, crusher or workshop (label or model) flies the camera to it.
 - Phones: the 3D view keeps the full width; Live Insights and the Inspector start closed and open over the view.
 
 ## 1.1.0 - 2026-12-14
