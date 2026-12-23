@@ -135,8 +135,16 @@ body.full .edgebtn { display: none; }
 .edgebtn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; border: 0; background: var(--overlay); color: var(--text); padding: 10px 4px; box-shadow: var(--shadow); display: grid; cursor: pointer; }
 .edgebtn.left { left: 0; border-radius: 0 8px 8px 0; } .edgebtn.right { right: 0; border-radius: 8px 0 0 8px; }
 @media (max-width: 720px) { .edgebtn { padding: 16px 6px; } }
+/* phone: the 3D view always gets the full width; an open side panel slides over it instead of squeezing it */
+@media (max-width: 720px) {
+  #main { grid-template-columns: 0 1fr 0 !important; }
+  #leftpanel:not(.collapsed), #rightpanel:not(.collapsed) { position: absolute; top: 0; bottom: 0; width: min(86vw, 320px); z-index: 6; box-shadow: 0 0 24px rgba(0,0,0,.35); }
+  #leftpanel:not(.collapsed) { left: 0; } #rightpanel:not(.collapsed) { right: 0; }
+}
 .label3d { position: absolute; transform: translate(-50%, -100%); cursor: pointer; background: var(--overlay); color: var(--overlay-text); border-radius: 9px; padding: 1px 7px 1px 3px; font-size: 10px; font-weight: 600; white-space: nowrap; pointer-events: auto; box-shadow: var(--shadow); display: flex; gap: 4px; align-items: center; }
 .label3d i { width: 13px; height: 13px; border-radius: 4px; display: inline-block; }
+.label3d { touch-action: none; -webkit-tap-highlight-color: transparent; }
+@media (max-width: 720px), (pointer: coarse) { .label3d { padding: 5px 10px 5px 6px; font-size: 12px; } }   /* finger-sized */
 .label3d.site { padding: 1px 7px; font-weight: 500; }
 #routeview, #designview { position: absolute; inset: 0; background: var(--panel); overflow: auto; padding: 14px 18px; }
 #routeview h3, #designview h3 { margin: 2px 0 10px; }

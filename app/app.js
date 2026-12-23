@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Simulation, defaultConfig, buildNetwork, pointAt, terrainZ, siteTerrain, legBetween, travel, estimateCycles,
-  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=20261223160406';
-import { createBlockLayer } from './blocks.js?v=20261223160406';
-import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=20261223160406';
+  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=20261223163342';
+import { createBlockLayer } from './blocks.js?v=20261223163342';
+import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=20261223163342';
 
-import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=20261223160406';
-import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=20261223160406';
+import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=20261223163342';
+import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=20261223163342';
 // calendar of a mining plan: sim hour h -> date (plan.startDate at the shift start clock + h); UTC so no daylight saving
 function planDate(h) {
   const d0 = cfg.plan?.startDate ? Date.parse(`${cfg.plan.startDate}T00:00:00Z`) : NaN;
@@ -579,7 +579,11 @@ function label(id, html) {
   if (!labels[id]) {
     const d = document.createElement('div'); d.className = 'label3d'; labelLayer.appendChild(d); labels[id] = d;
     const [kind, key] = id.startsWith('L-') ? ['loader', id.slice(2)] : id.startsWith('D-') ? ['dump', id.slice(2)] : id === 'WS' ? ['workshop', cfg.workshop] : ['truck', id];
-    d.addEventListener('click', (e) => { e.stopPropagation(); selectObj(kind, key); });
+    // pointerup (touch and mouse) rather than click: a moving label on a phone may never get a 'click'
+    d.addEventListener('pointerdown', (e) => e.stopPropagation());
+    d.addEventListener('pointerup', (e) => { e.stopPropagation(); e.preventDefault(); pickSelect(kind, key); });
+    d.addEventListener('click', (e) => e.stopPropagation());
+    d.title = kind === 'truck' ? `${key}: click or tap to follow this truck (Select or a view button to leave)` : `Click or tap to go to ${key}`;
   }
   if (labels[id]._html !== html) { labels[id].innerHTML = html; labels[id]._html = html; }
   return labels[id];
@@ -650,12 +654,22 @@ function selectObj(kind, id) {
   selected = { kind, id }; renderInspector();
   if (kind === 'truck' && camMode === 'camera') followSelected(0, true);
 }
-renderer.domElement.addEventListener('click', (ev) => {
+// a tap or click on the 3D view (pointer events, so it works on touch screens too, where the orbit controls
+// can swallow the 'click'): a short press that did not move = pick what is under it
+const tap = { x: 0, y: 0, t: 0, id: null };
+renderer.domElement.addEventListener('pointerdown', (ev) => { Object.assign(tap, { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId }); }, true);
+renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (ev.pointerId !== tap.id || ev.button > 0) return;
+  if (Math.hypot(ev.clientX - tap.x, ev.clientY - tap.y) > (ev.pointerType === 'mouse' ? 4 : 12) || performance.now() - tap.t > 600) return;
+  pickTap(ev);
+}, true);
+function pickTap(ev) {
+  const touch = ev.pointerType && ev.pointerType !== 'mouse';
   pickAt(ev);
   const objs = [...Object.values(truckMeshes), ...pickables];
   let hit = ray.intersectObjects(objs, true)[0];
   if (!hit) {
-    const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(); let best = null, bd = 20;
+    const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(); let best = null, bd = touch ? 44 : 20;   // finger: wider
     const cands = [...sim.trucks.filter((t) => t.pos).map((t) => ({ kind: 'truck', id: t.id, p: [t.pos.x, t.pos.y, t.pos.z + 3] })),
       ...Object.keys(cfg.loaders).filter((id) => loaderNode(id)).map((id) => ({ kind: 'loader', id, p: loaderNode(id).p })),
       ...Object.keys(cfg.dumps).filter((id) => net.nodes[id]).map((id) => ({ kind: 'dump', id, p: net.nodes[id].p })),
@@ -665,12 +679,20 @@ renderer.domElement.addEventListener('click', (ev) => {
       const d = Math.hypot((v.x + 1) / 2 * r.width - (ev.clientX - r.left), (1 - v.y) / 2 * r.height - (ev.clientY - r.top));
       if (d < bd) { bd = d; best = c; }
     }
-    if (best) { selectObj(best.kind, best.id); return; }
+    if (best) { pickSelect(best.kind, best.id); return; }
     selected = { kind: 'project', id: null }; renderInspector(); return;
   }
   let o = hit.object; while (o && !o.userData.kind) o = o.parent;
-  if (o) selectObj(o.userData.kind, o.userData.id);
-});
+  if (o) pickSelect(o.userData.kind, o.userData.id);
+}
+// a truck picked in the 3D view or by its label: ride along with it (camera view); anything else: select it
+// a loader, dump, crusher or workshop: select it and fly the camera to it (orbit around it from there)
+function pickSelect(kind, id) {
+  selectObj(kind, id);
+  if (innerWidth <= 720 && !$('#rightpanel').classList.contains('collapsed')) { $('#rightpanel').classList.add('collapsed'); layoutPanels(); }
+  if (kind !== 'truck') { camMode = 'free'; $$('[data-cmd^="view-"]').forEach((b) => b.classList.toggle('active', false)); }
+  zoomSelected();
+}
 
 // ================================================================== main loop
 let last = performance.now(), uiTimer = 0, simAcc = 0;
@@ -773,7 +795,10 @@ function nearestTruckToView() {
   return best;
 }
 function zoomSelected() {
-  if (selected.kind === 'truck') { camMode = 'camera'; $('#btnCamera').classList.add('active'); followSelected(0, true); return; }
+  if (selected.kind === 'truck') {
+    camMode = 'camera'; $$('[data-cmd^="view-"]').forEach((b) => b.classList.toggle('active', false));
+    $('#btnCamera')?.classList.add('active'); followSelected(0, true); return;
+  }
   const n = selected.kind === 'loader' ? loaderNode(selected.id) : net.nodes[selected.id]; if (!n) return;
   const p = w3(n.p[0], n.p[1], n.p[2]); controls.target.copy(p); camera.position.copy(p.clone().add(new THREE.Vector3(80, 60, 80)));
 }
@@ -1679,6 +1704,9 @@ document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (!typing && !e.ctrlKey && e.key.toLowerCase() === 'f') commands.fullscreen();
   if (!typing && e.key === ' ') { e.preventDefault(); commands.play(); } });
+const isPhone = () => innerWidth <= 720;
+// phone: start with both side panels closed so the 3D view is visible (they open over the view)
+if (isPhone()) { $('#leftpanel').classList.add('collapsed'); $('#rightpanel').classList.add('collapsed'); setTimeout(() => layoutPanels(), 0); }
 function layoutPanels() {
   const L = !$('#leftpanel').classList.contains('collapsed'), R = !$('#rightpanel').classList.contains('collapsed');
   $('#main').style.gridTemplateColumns = `${L ? 232 : 0}px 1fr ${R ? 246 : 0}px`;
