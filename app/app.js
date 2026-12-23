@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Simulation, defaultConfig, buildNetwork, pointAt, terrainZ, siteTerrain, legBetween, travel, estimateCycles,
-  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=20261223160051';
-import { createBlockLayer } from './blocks.js?v=20261223160051';
-import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=20261223160051';
+  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=20261223160406';
+import { createBlockLayer } from './blocks.js?v=20261223160406';
+import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=20261223160406';
 
-import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=20261223160051';
-import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=20261223160051';
+import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=20261223160406';
+import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=20261223160406';
 // calendar of a mining plan: sim hour h -> date (plan.startDate at the shift start clock + h); UTC so no daylight saving
 function planDate(h) {
   const d0 = cfg.plan?.startDate ? Date.parse(`${cfg.plan.startDate}T00:00:00Z`) : NaN;

@@ -1,6 +1,6 @@
 // GeoOperate app: daily operations - what-if scenarios, today's fleet status and the one-page shift brief.
 // Kept apart from app.js; app.js passes a small context object (ctx) with what these panels need.
-import { WHATIF_KINDS, applyWhatIf, runWhatIf, whatIfLabel, whatIfSummary, runHeadless } from './sim.js?v=20261223160051';
+import { WHATIF_KINDS, applyWhatIf, runWhatIf, whatIfLabel, whatIfSummary, runHeadless } from './sim.js?v=20261223160406';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let lastWhatIf = null;
