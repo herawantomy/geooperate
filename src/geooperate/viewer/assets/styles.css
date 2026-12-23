@@ -116,6 +116,16 @@ body.full .edgebtn { display: none; }
 #minimapwrap { position: absolute; right: 10px; bottom: 10px; background: var(--overlay); border-radius: 10px; box-shadow: var(--shadow); }
 #minimapwrap.big canvas { width: 420px; height: 300px; }
 #minimap { display: block; width: 220px; height: 160px; }
+/* minimise buttons on the legend and minimap */
+.ovmin { border: 0; background: var(--panel2); color: var(--text); border-radius: 6px; min-width: 22px; height: 22px; padding: 0 6px; font: 600 13px/22px system-ui, sans-serif; cursor: pointer; opacity: .85; }
+.ovmin:hover { opacity: 1; }
+.legend .ovmin { float: right; margin: -2px -4px 0 10px; }
+.legend.min .lgbody { display: none; }
+#minimapwrap > .ovmin { position: absolute; top: 4px; left: 4px; z-index: 1; }
+#minimapwrap.min { padding: 0; }
+#minimapwrap.min canvas, #minimapwrap.min .mmbtn { display: none; }
+#minimapwrap.min > .ovmin { position: static; display: block; height: 30px; padding: 0 12px; font-size: 12px; }
+@media (max-width: 720px) { .ovmin { min-width: 32px; height: 30px; line-height: 30px; } }
 .mmbtn { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: var(--muted); padding: 2px; display: grid; }
 #scalebar { position: absolute; left: 60px; bottom: 12px; display: flex; align-items: center; gap: 6px; background: var(--overlay); color: var(--overlay-text); padding: 2px 8px; border-radius: 4px; font-size: 10.5px; box-shadow: var(--shadow); }
 #scaleline { height: 6px; border: 1.5px solid currentColor; border-top: 0; width: 60px; }
@@ -149,6 +159,19 @@ body.full .edgebtn { display: none; }
 /* status bar */
 #statusbar { position: absolute; bottom: 0; left: 0; right: 0; height: 26px; display: flex; align-items: center; gap: 22px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 #statusbar b { color: var(--text); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+#statusbar > span { white-space: nowrap; flex-shrink: 0; }
+#statusbar > span.grow { flex-shrink: 1; }
+@media (max-width: 720px) {
+  #statusbar { gap: 10px; padding: 0 8px; font-size: 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #statusbar::-webkit-scrollbar { display: none; }
+  #statusbar b { margin-left: 3px; }
+  #sb-cursor, #statusbar .grow { display: none; }
+}
+@media (max-width: 480px) {
+  #statusbar { gap: 8px; }
+  #sb-state { font-size: 0; }               /* keep the coloured dot, drop the word */
+  #statusbar > span:has(#sb-warm) { display: none; }  /* warm-up is a fixed setting */
+}
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
 #sb-state.paused .dot { background: var(--accent2); }
 .grow { flex: 1; }
