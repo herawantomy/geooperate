@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Simulation, defaultConfig, buildNetwork, pointAt, terrainZ, siteTerrain, legBetween, travel, estimateCycles,
-  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=1.1.0';
-import { createBlockLayer } from './blocks.js?v=1.1.0';
-import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=1.1.0';
+  validateNetwork, runHeadless, runReplications, STATES, STATE_COLORS, STATUS_COLORS, truckStatus, isWasteMaterial } from './sim.js?v=1.1.2';
+import { createBlockLayer } from './blocks.js?v=1.1.2';
+import { openWhatIf, openFleetStatus, openBrief } from './ops.js?v=1.1.2';
 
-import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=1.1.0';
-import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=1.1.0';
+import { $, $$, fmt, hhmm, dhm, p2, download, csv } from './util.js?v=1.1.2';
+import { siteStore, recentSites, saveRecent, addRecent, dropRecent, siteRef, DEMO_SITES } from './sites.js?v=1.1.2';
 // calendar of a mining plan: sim hour h -> date (plan.startDate at the shift start clock + h); UTC so no daylight saving
 function planDate(h) {
   const d0 = cfg.plan?.startDate ? Date.parse(`${cfg.plan.startDate}T00:00:00Z`) : NaN;
@@ -579,7 +579,14 @@ function label(id, html) {
   if (!labels[id]) {
     const d = document.createElement('div'); d.className = 'label3d'; labelLayer.appendChild(d); labels[id] = d;
     const [kind, key] = id.startsWith('L-') ? ['loader', id.slice(2)] : id.startsWith('D-') ? ['dump', id.slice(2)] : id === 'WS' ? ['workshop', cfg.workshop] : ['truck', id];
-    d.addEventListener('click', (e) => { e.stopPropagation(); selectObj(kind, key); });
+    d.addEventListener('click', (e) => {
+      e.stopPropagation(); selectObj(kind, key);
+      if (kind === 'truck') {                                        // a truck's name: ride along with that truck
+        if (innerWidth <= 720 && !$('#rightpanel').classList.contains('collapsed')) { $('#rightpanel').classList.add('collapsed'); layoutPanels(); }
+        zoomSelected();
+      }
+    });
+    if (kind === 'truck') d.title = `${key}: click to follow this truck (Select or a view button to leave)`;
   }
   if (labels[id]._html !== html) { labels[id].innerHTML = html; labels[id]._html = html; }
   return labels[id];
@@ -773,7 +780,10 @@ function nearestTruckToView() {
   return best;
 }
 function zoomSelected() {
-  if (selected.kind === 'truck') { camMode = 'camera'; $('#btnCamera').classList.add('active'); followSelected(0, true); return; }
+  if (selected.kind === 'truck') {
+    camMode = 'camera'; $$('[data-cmd^="view-"]').forEach((b) => b.classList.toggle('active', false));
+    $('#btnCamera')?.classList.add('active'); followSelected(0, true); return;
+  }
   const n = selected.kind === 'loader' ? loaderNode(selected.id) : net.nodes[selected.id]; if (!n) return;
   const p = w3(n.p[0], n.p[1], n.p[2]); controls.target.copy(p); camera.position.copy(p.clone().add(new THREE.Vector3(80, 60, 80)));
 }
@@ -1679,6 +1689,9 @@ document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (!typing && !e.ctrlKey && e.key.toLowerCase() === 'f') commands.fullscreen();
   if (!typing && e.key === ' ') { e.preventDefault(); commands.play(); } });
+const isPhone = () => innerWidth <= 720;
+// phone: start with both side panels closed so the 3D view is visible (they open over the view)
+if (isPhone()) { $('#leftpanel').classList.add('collapsed'); $('#rightpanel').classList.add('collapsed'); setTimeout(() => layoutPanels(), 0); }
 function layoutPanels() {
   const L = !$('#leftpanel').classList.contains('collapsed'), R = !$('#rightpanel').classList.contains('collapsed');
   $('#main').style.gridTemplateColumns = `${L ? 232 : 0}px 1fr ${R ? 246 : 0}px`;
