@@ -117,9 +117,9 @@ def run(site: dict[str, Any] | str | Path | None = None, *, hours: float | None 
         backend: ``"auto"``, ``"mini-racer"`` or ``"node"``.
         timeout: seconds before the run is stopped.
     """
-    if isinstance(site, (str, Path)):
-        site = json.loads(Path(site).read_text(encoding="utf-8"))
-    payload = copy.deepcopy(engine_input(site))  # type: ignore[arg-type]  # str/Path read above
+    data: dict[str, Any] | None = (json.loads(Path(site).read_text(encoding="utf-8")) if isinstance(site, (str, Path))
+                                   else site)
+    payload = copy.deepcopy(engine_input(data))
     if options:
         if "config" not in payload:
             raise EngineError("options need a site with a config (the built-in sample has its own defaults)")
