@@ -465,6 +465,16 @@ def copy_app(app: Path) -> None:
     if head not in t or help_btn not in t:
         raise SystemExit("app index.html changed: update copy_app() in tools/build_site.py")
     t = t.replace(head, SHIM_TAG + head, 1).replace(help_btn, ATLAS_LINK + help_btn, 1)
+    # a fresh version tag per build, so phones and browsers fetch the new app files instead of a cached copy
+    import re as _re
+    import time as _time
+    stamp = _time.strftime('%Y%m%d%H%M%S')
+    t = _re.sub(r'\?v=[0-9A-Za-z._-]+', f"?v={stamp}", t)
+    for js in app.glob("*.js"):                       # the app's own modules import each other with ?v= too
+        src = js.read_text(encoding="utf-8")
+        new_src = _re.sub(r"(\./[A-Za-z0-9_-]+\.js)\?v=[0-9A-Za-z._-]+", rf"\1?v={stamp}", src)
+        if new_src != src:
+            js.write_text(new_src, encoding="utf-8", newline="\n")
     html.write_text(t, encoding="utf-8", newline="\n")
 
 
