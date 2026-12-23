@@ -12,3 +12,6 @@ build/
 .coverage
 coverage.xml
 htmlcov/
+
+# built interactive site (published on the gh-pages branch)
+site/

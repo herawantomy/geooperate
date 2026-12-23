@@ -27,6 +27,13 @@ pip install geooperate            # or, from a copy of this repository: pip inst
 geooperate app                    # opens the app with the built-in sample pit
 ```
 
+## Interactive site
+
+**<https://herawantomy.github.io/geooperate/>** - a phone-friendly tour in the browser, nothing to install: the demo
+pit and its roads in 3D, one haul cycle step by step, queues and match factor as you add trucks, a full shift replay,
+the underground stage, and P10 / P50 / P90 from repeat runs. Every number on it comes from real GeoOperate runs on
+the synthetic Demo Mine; rebuild it with `python tools/build_site.py` (writes `site/`).
+
 ## Demos and tutorials
 
 ```bash
