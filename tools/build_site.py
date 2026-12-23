@@ -6,8 +6,11 @@
 Every number on the page comes from the JSON files written here: the packaged demo sites
 (``src/geooperate/examples/demo_open_pit.json`` and ``demo_underground.json``) and runs of the GeoOperate engine on
 them (``geooperate.runner.run`` for the KPIs, fleet-size and repeat runs; the same engine stepped second by second for
-the truck positions of the replays). Static files (page, styles, script, the bundled three.js) are copied from
-``tools/site_src`` and ``src/geooperate/viewer/assets/vendor/three``.
+the truck positions of the replays). Static files (page, styles, script) are copied from ``tools/site_src``.
+
+``app/`` is the full GeoOperate app (``src/geooperate/viewer/assets``, copied as-is with its bundled three.js and
+lucide, which the atlas page shares) with the two packaged demo sites in ``app/examples/`` and ``app/static-shim.js``,
+which answers the few requests the app normally sends to the ``geooperate app`` server (see that file).
 
 The output folder is plain static files with relative paths, published as-is (GitHub Pages, gh-pages branch).
 """
@@ -33,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 SITE_SRC = Path(__file__).resolve().parent / "site_src"
 EXAMPLES = SRC / "geooperate" / "examples"
-THREE = SRC / "geooperate" / "viewer" / "assets" / "vendor" / "three"
+ASSETS = SRC / "geooperate" / "viewer" / "assets"
 
 try:                                     # the installed package, else this checkout's source
     import geooperate  # noqa: F401
@@ -433,6 +436,38 @@ def ug_pack(site: dict, terrain: dict, res: dict) -> dict:
             "replay": replay_pack(site, res), "cycles": cycle_pack(res)}
 
 
+# ------------------------------------------------------------------ the full app
+SHIM_TAG = '<script src="static-shim.js"></script>\n'
+ATLAS_LINK = ('<a class="icon" href="../" title="Back to the GeoOperate atlas" aria-label="Back to the GeoOperate atlas">'
+              '<i data-lucide="book-open"></i></a>\n    ')
+
+
+def copy_app(app: Path) -> None:
+    """The real app (viewer assets, unchanged) + the packaged demo sites + the static-server shim.
+
+    Only ``index.html`` of the copy is edited: the shim is loaded before every other script, and a link back to the
+    atlas is added to the top bar. Demo sites keep the app's own reference ``../../examples/<file>``; the shim maps it
+    to ``examples/<file>`` next to the app.
+    """
+    for f in ASSETS.rglob("*"):
+        if f.is_file() and "__pycache__" not in f.parts:
+            dest = app / f.relative_to(ASSETS)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dest)
+    (app / "examples").mkdir(exist_ok=True)
+    for name in ("demo_open_pit.json", "demo_underground.json"):
+        shutil.copy2(EXAMPLES / name, app / "examples" / name)
+    (app / "sites.json").write_text("[]\n", encoding="utf-8")    # the server's own site list: none on a static host
+    html = app / "index.html"
+    t = html.read_text(encoding="utf-8")
+    head = '<link rel="stylesheet" href="styles.css'
+    help_btn = '<button class="icon" title="Getting started (F1)"'
+    if head not in t or help_btn not in t:
+        raise SystemExit("app index.html changed: update copy_app() in tools/build_site.py")
+    t = t.replace(head, SHIM_TAG + head, 1).replace(help_btn, ATLAS_LINK + help_btn, 1)
+    html.write_text(t, encoding="utf-8", newline="\n")
+
+
 # ------------------------------------------------------------------ main
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -488,11 +523,7 @@ def main() -> int:
             dest = out / f.relative_to(SITE_SRC)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dest)
-    v3 = out / "vendor" / "three"
-    (v3 / "addons" / "controls").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(THREE / "three.module.js", v3 / "three.module.js")
-    shutil.copy2(THREE / "LICENSE", v3 / "LICENSE")
-    shutil.copy2(THREE / "addons" / "controls" / "OrbitControls.js", v3 / "addons" / "controls" / "OrbitControls.js")
+    copy_app(out / "app")
     html = out / "index.html"
     html.write_text(html.read_text(encoding="utf-8").replace("{{VERSION}}", version).replace("{{MAINTAINER}}", maintainer), encoding="utf-8")
     (out / ".nojekyll").write_text("", encoding="utf-8")
