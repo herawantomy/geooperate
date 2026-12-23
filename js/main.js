@@ -29,13 +29,25 @@ const PART_COLORS = { 'Travel Empty': '#0284c7', 'Queue Load': '#ef4444', 'Spott
 const PART_NAMES = { 'Travel Empty': 'Drive back empty', 'Queue Load': 'Queue at the digger', 'Spotting': 'Spot under the digger',
   'Loading': 'Loading', 'Travel Loaded': 'Haul loaded', 'Queue Dump': 'Queue at the dump', 'Spotting Dump': 'Spot at the dump',
   'Dumping': 'Tip the load', 'Blocked': 'Blocked by traffic', 'Standby': 'Break / blasting', 'Refuelling': 'Refuel', 'Down': 'Breakdown' };
+// ------------------------------------------------------------------ light / dark theme (dark by default, shared with the app)
+const root = document.documentElement;
+const isDark = () => root.dataset.theme !== 'light';
+const PAL = {
+  dark: { scene: 0x111922, terrain: 0xc4c4c4, ink: '#e6edf3', muted: '#a3b1bf', grid: '#2a3644', labelBg: 'rgba(21,29,39,0.92)', labelLine: '#3b4a5c',
+    bar: '#2dd4bf', barOff: '#1f5f59', barText: '#99f6e4', queue: '#f87171', dot: '#2dd4bf', pq: '#fbbf24', p50: '#e6edf3', halo: '#151d27' },
+  light: { scene: 0xeef3f6, terrain: 0xffffff, ink: '#1c2530', muted: '#5b6572', grid: '#e5e7eb', labelBg: 'rgba(255,255,255,0.92)', labelLine: '#cbd5e1',
+    bar: '#0f766e', barOff: '#99d3cb', barText: '#0b5a54', queue: '#dc2626', dot: '#0f766e', pq: '#b45309', p50: '#1c2530', halo: '#ffffff' },
+};
+const pal = () => PAL[isDark() ? 'dark' : 'light'];
+const themed = { scenes: [], terrains: [], labels: [] };   // scene pieces recoloured when the theme changes
+
 const LEGEND_TRUCKS = GROUPS.map((g) => `<span><i style="background:${g.color}"></i>${g.name}</span>`).join('');
 
 // ------------------------------------------------------------------ renderer, camera, controls (shared)
 const canvas = $('#gl'), view = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setClearColor(0xeef3f6);
+renderer.setClearColor(pal().scene);
 const camera = new THREE.PerspectiveCamera(45, 1, 2, 30000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
@@ -45,7 +57,7 @@ let C = { x: 0, y: 0, z: 430 };                       // scene centre (engine co
 const V = (x, y, z) => new THREE.Vector3(x - C.x, z - C.z, -(y - C.y));
 const sceneFrame = () => {
   const s = new THREE.Scene();
-  s.background = new THREE.Color(0xeef3f6);
+  s.background = new THREE.Color(pal().scene); themed.scenes.push(s);
   s.add(new THREE.HemisphereLight(0xffffff, 0x9aa59a, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(-500, 900, 400); s.add(sun);
   return s;
@@ -101,7 +113,8 @@ function terrainGeometry(t) {
 function terrainMesh(t, opacity = 1) {
   const { geo } = terrainGeometry(t);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity,
-    depthWrite: opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    depthWrite: opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, color: pal().terrain });
+  themed.terrains.push(mat);                          // a little dimmer on the dark page
   return new THREE.Mesh(geo, mat);
 }
 
@@ -158,16 +171,22 @@ function roadMesh(roads, mode = 'kind', { r = 4.5, ry = 1.3, lift = 1.2, kinds =
 }
 
 // text labels: sprites that keep their screen size
-function label(text, pos, { color = '#1c2530', bg = 'rgba(255,255,255,0.92)', size = 0.042, border = '#cbd5e1' } = {}) {
+function label(text, pos, { size = 0.042 } = {}) {
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), fs = 34;
   ctx.font = `600 ${fs}px system-ui, sans-serif`;
   const w = Math.ceil(ctx.measureText(text).width) + 24, h = fs + 18;
   cv.width = w; cv.height = h;
-  ctx.font = `600 ${fs}px system-ui, sans-serif`;
-  ctx.fillStyle = bg; ctx.strokeStyle = border; ctx.lineWidth = 2;
-  ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(1, 1, w - 2, h - 2, 10); else ctx.rect(1, 1, w - 2, h - 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 12, h / 2 + 1);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const paint = () => {                               // drawn again when the theme changes
+    const P = pal();
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `600 ${fs}px system-ui, sans-serif`;
+    ctx.fillStyle = P.labelBg; ctx.strokeStyle = P.labelLine; ctx.lineWidth = 2;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(1, 1, w - 2, h - 2, 10); else ctx.rect(1, 1, w - 2, h - 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = P.ink; ctx.textBaseline = 'middle'; ctx.fillText(text, 12, h / 2 + 1);
+    tex.needsUpdate = true;
+  };
+  paint(); themed.labels.push(paint);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, transparent: true }));
   sp.scale.set(size * w / h, size, 1); sp.center.set(0.5, -0.25); sp.position.copy(pos); sp.renderOrder = 20;
   return sp;
@@ -596,20 +615,21 @@ TABS.push({
     const tmax = Math.max(...rows.map((r) => r.tons)) * 1.1, qmax = Math.max(1, ...rows.map((r) => r.queueLoadMin)) * 1.15;
     const x = (i) => m.l + (i + 0.5) * (w / rows.length), bw = (w / rows.length) * 0.62;
     const yT = (v) => m.t + h - (v / tmax) * h, yQ = (v) => m.t + h - (v / qmax) * h;
+    const P = pal();
     let s = svgEl(W, H);
-    for (const v of niceTicks(0, tmax, 5)) s += `<line x1="${m.l}" x2="${m.l + w}" y1="${yT(v)}" y2="${yT(v)}" stroke="#e5e7eb"/><text x="${m.l - 6}" y="${yT(v) + 4}" font-size="11" text-anchor="end" fill="#5b6572">${fmt(v / 1000)}k</text>`;
-    for (const v of niceTicks(0, qmax, 4)) s += `<text x="${m.l + w + 6}" y="${yQ(v) + 4}" font-size="11" fill="#b91c1c">${fmt(v, v < 2 ? 1 : 0)}</text>`;
+    for (const v of niceTicks(0, tmax, 5)) s += `<line x1="${m.l}" x2="${m.l + w}" y1="${yT(v)}" y2="${yT(v)}" stroke="${P.grid}"/><text x="${m.l - 6}" y="${yT(v) + 4}" font-size="11" text-anchor="end" fill="${P.muted}">${fmt(v / 1000)}k</text>`;
+    for (const v of niceTicks(0, qmax, 4)) s += `<text x="${m.l + w + 6}" y="${yQ(v) + 4}" font-size="11" fill="${P.queue}">${fmt(v, v < 2 ? 1 : 0)}</text>`;
     rows.forEach((r, i) => {
       const on = r.perDigger === this.n;
-      s += `<rect x="${x(i) - bw / 2}" y="${yT(r.tons)}" width="${bw}" height="${m.t + h - yT(r.tons)}" rx="3" fill="${on ? '#0f766e' : '#99d3cb'}"/>`;
-      s += `<text x="${x(i)}" y="${m.t + h + 16}" font-size="12" text-anchor="middle" fill="#1c2530" font-weight="${on ? 700 : 400}">${r.perDigger}</text>`;
-      if (on) s += `<text x="${x(i)}" y="${yT(r.tons) - 6}" font-size="12" text-anchor="middle" font-weight="700" fill="#0b5a54">${fmt(r.tons)} t</text>`;
+      s += `<rect x="${x(i) - bw / 2}" y="${yT(r.tons)}" width="${bw}" height="${m.t + h - yT(r.tons)}" rx="3" fill="${on ? P.bar : P.barOff}"/>`;
+      s += `<text x="${x(i)}" y="${m.t + h + 16}" font-size="12" text-anchor="middle" fill="${P.ink}" font-weight="${on ? 700 : 400}">${r.perDigger}</text>`;
+      if (on) s += `<text x="${x(i)}" y="${yT(r.tons) - 6}" font-size="12" text-anchor="middle" font-weight="700" fill="${P.barText}">${fmt(r.tons)} t</text>`;
     });
-    s += `<polyline fill="none" stroke="#dc2626" stroke-width="2.5" points="${rows.map((r, i) => `${x(i)},${yQ(r.queueLoadMin)}`).join(' ')}"/>`;
-    rows.forEach((r, i) => { s += `<circle cx="${x(i)}" cy="${yQ(r.queueLoadMin)}" r="${r.perDigger === this.n ? 6 : 4}" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`; });
-    s += `<text x="${m.l + w / 2}" y="${m.t + h + 36}" font-size="12" text-anchor="middle" fill="#5b6572">Trucks per digger (both diggers)</text>`;
-    s += `<text x="4" y="16" font-size="12.5" fill="#0b5a54" font-weight="700">&#9632; Tonnes per shift (bars, left)</text>`;
-    s += `<text x="${two ? 4 : W - 4}" y="${two ? 34 : 16}" font-size="12.5" fill="#b91c1c" font-weight="700" text-anchor="${two ? 'start' : 'end'}">&#9679; Queue at the digger, min per load (line, right)</text>`;
+    s += `<polyline fill="none" stroke="${P.queue}" stroke-width="2.5" points="${rows.map((r, i) => `${x(i)},${yQ(r.queueLoadMin)}`).join(' ')}"/>`;
+    rows.forEach((r, i) => { s += `<circle cx="${x(i)}" cy="${yQ(r.queueLoadMin)}" r="${r.perDigger === this.n ? 6 : 4}" fill="${P.queue}" stroke="${P.halo}" stroke-width="1.5"/>`; });
+    s += `<text x="${m.l + w / 2}" y="${m.t + h + 36}" font-size="12" text-anchor="middle" fill="${P.muted}">Trucks per digger (both diggers)</text>`;
+    s += `<text x="4" y="16" font-size="12.5" fill="${P.barText}" font-weight="700">&#9632; Tonnes per shift (bars, left)</text>`;
+    s += `<text x="${two ? 4 : W - 4}" y="${two ? 34 : 16}" font-size="12.5" fill="${P.queue}" font-weight="700" text-anchor="${two ? 'start' : 'end'}">&#9679; Queue at the digger, min per load (line, right)</text>`;
     el.innerHTML = s + '</svg>';
   },
   text() {
@@ -775,19 +795,20 @@ TABS.push({
     const nb = 24, bins = {}, cnt = {};
     for (const u of v) { const b = Math.min(nb - 1, Math.floor(((u - lo) / (hi - lo)) * nb)); cnt[b] = (cnt[b] || 0) + 1; }
     const r = Math.max(2, Math.min(9, w / nb / 2.4, h / (2.1 * Math.max(...Object.values(cnt)) + 1)));
+    const P = pal();
     let s = svgEl(W, H);
-    for (const tk of niceTicks(lo, hi, 6)) s += `<line x1="${x(tk)}" x2="${x(tk)}" y1="${m.t}" y2="${m.t + h}" stroke="#eef0f2"/><text x="${x(tk)}" y="${m.t + h + 18}" font-size="11" text-anchor="middle" fill="#5b6572">${fmt(tk, Math.abs(tk) < 10 ? 2 : 0)}</text>`;
+    for (const tk of niceTicks(lo, hi, 6)) s += `<line x1="${x(tk)}" x2="${x(tk)}" y1="${m.t}" y2="${m.t + h}" stroke="${P.grid}"/><text x="${x(tk)}" y="${m.t + h + 18}" font-size="11" text-anchor="middle" fill="${P.muted}">${fmt(tk, Math.abs(tk) < 10 ? 2 : 0)}</text>`;
     for (const u of v) {
       const b = Math.min(nb - 1, Math.floor(((u - lo) / (hi - lo)) * nb)); bins[b] = (bins[b] || 0) + 1;
       const cy = m.t + h - r - (bins[b] - 1) * r * 2.1;
-      s += `<circle cx="${m.l + (b + 0.5) * (w / nb)}" cy="${Math.max(m.t + r, cy)}" r="${r}" fill="#0f766e" fill-opacity="0.75"/>`;
+      s += `<circle cx="${m.l + (b + 0.5) * (w / nb)}" cy="${Math.max(m.t + r, cy)}" r="${r}" fill="${P.dot}" fill-opacity="0.75"/>`;
     }
-    for (const [p, col] of [['p10', '#d97706'], ['p50', '#1c2530'], ['p90', '#d97706']]) {
+    for (const [p, col] of [['p10', P.pq], ['p50', P.p50], ['p90', P.pq]]) {
       const near = p !== 'p50' && Math.abs(x(q[p]) - x(q.p50)) < 36, ly = near ? m.t - 28 : m.t - 12;
       s += `<line x1="${x(q[p])}" x2="${x(q[p])}" y1="${ly + 4}" y2="${m.t + h}" stroke="${col}" stroke-width="2" stroke-dasharray="5 4"/>`;
       s += `<text x="${x(q[p])}" y="${ly}" font-size="12" text-anchor="middle" font-weight="700" fill="${col}">${p.toUpperCase()}</text>`;
     }
-    s += `<text x="${m.l + w / 2}" y="${m.t + h + 40}" font-size="12" text-anchor="middle" fill="#5b6572">${esc(D.labels[key])} - one dot per simulated shift (${D.n} shifts)</text>`;
+    s += `<text x="${m.l + w / 2}" y="${m.t + h + 40}" font-size="12" text-anchor="middle" fill="${P.muted}">${esc(D.labels[key])} - one dot per simulated shift (${D.n} shifts)</text>`;
     chart.innerHTML = s + '</svg>';
   },
   text() {
@@ -816,7 +837,17 @@ TABS.push({
   async build(tab) { tab.meta = await load('meta'); },
   text() {
     const gh = 'https://github.com/herawantomy/geooperate/blob/main/';
+    const app = (f) => `app/?site=${encodeURIComponent(`../../examples/${f}`)}`;
     return `<h2>How to use GeoOperate</h2>
+      <h3>Try the full app here</h3>
+      <p>The complete GeoOperate app runs in this browser, with nothing to install: the same files as <code>geooperate app</code>,
+      on the two synthetic demo sites. Edit the fleet, diggers, dumps and roads, run a shift or a whole mining plan,
+      replay it, look at the results and download them (CSV, JSON, shift brief, project file).</p>
+      <p><a class="appbtn" href="${app('demo_open_pit.json')}">Open the full app: open pit</a>
+      <a class="appbtn" href="${app('demo_underground.json')}">Underground</a></p>
+      <p class="note">The app is made for a computer screen (a tablet works; a phone is small for it). Your own site file
+      opens with <b>Open site file</b> and stays in this browser only; nothing is uploaded. Changes are kept in this browser.</p>
+      <h3>On your own computer</h3>
       <p>GeoOperate runs on any computer with Python 3.11 or newer and a browser, with no internet connection needed:
       the 3D library ships with the package.</p>
       <h3>Install and open the demos</h3>
@@ -853,6 +884,25 @@ print(res["kpis"]["tPerH"], res["kpis"]["byRoute"])</pre>
       MIT licence; three.js is bundled under its MIT licence.</p>`;
   },
 });
+
+// ------------------------------------------------------------------ theme switch
+function applyTheme() {
+  const P = pal(), dark = isDark();
+  renderer.setClearColor(P.scene);
+  for (const sc of themed.scenes) sc.background.set(P.scene);
+  for (const m of themed.terrains) m.color.set(P.terrain);
+  for (const paint of themed.labels) paint();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0d131a' : '#f6f7f5');
+  const b = $('#themebtn');
+  if (b) { const l = `Switch to ${dark ? 'light' : 'dark'} theme`; b.setAttribute('aria-label', l); b.title = l; }
+  if (active?.kind === 'chart') active.draw?.();
+}
+$('#themebtn')?.addEventListener('click', () => {
+  root.dataset.theme = isDark() ? 'light' : 'dark';
+  try { localStorage.setItem('geooperate.theme', root.dataset.theme); } catch { /* storage off */ }
+  applyTheme();
+});
+applyTheme();
 
 // ------------------------------------------------------------------ start
 const nav = $('#tabs');

@@ -1,17 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GeoOperate atlas - haulage simulation for open-pit and underground mines</title>
 <meta name="description" content="Interactive tour of GeoOperate, open-source haulage simulation for open-pit and underground mines, with results from real runs on a synthetic demo mine.">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#0d131a">
+<meta name="color-scheme" content="dark light">
+<!-- dark by default; the choice (shared with the full app) is kept in this browser -->
+<script>try { const t = localStorage.getItem('geooperate.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M5 21 L11 13 L15 18 L19 11 L27 21 Z' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/site.css?v=1.1.0">
 <script type="importmap">
 { "imports": {
-  "three": "./vendor/three/three.module.js",
-  "three/addons/": "./vendor/three/addons/"
+  "three": "./app/vendor/three/three.module.js",
+  "three/addons/": "./app/vendor/three/addons/"
 } }
 </script>
 </head>
@@ -32,9 +35,14 @@
   <div class="meta">
     <span>Maintained by Tomy Herawan</span>
     <nav class="links" aria-label="Project links">
+      <a class="app" href="app/?site=..%2F..%2Fexamples%2Fdemo_open_pit.json">Open the full app</a>
       <a href="https://github.com/herawantomy/geooperate" rel="noopener">GitHub</a>
       <a href="https://pypi.org/project/geooperate/" rel="noopener">PyPI</a>
       <a href="https://github.com/herawantomy/geooperate/tree/main/docs" rel="noopener">Docs</a>
+      <button type="button" class="themebtn" id="themebtn" aria-label="Switch to light theme" title="Light / dark theme">
+        <svg class="sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20.5 14.6A8.5 8.5 0 1 1 9.4 3.5a6.8 6.8 0 0 0 11.1 11.1z"/></svg>
+      </button>
     </nav>
   </div>
 </header>
