@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GeoOperate atlas - haulage simulation for open-pit and underground mines</title>
+<meta name="description" content="Interactive tour of GeoOperate, open-source haulage simulation for open-pit and underground mines, with results from real runs on a synthetic demo mine.">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M5 21 L11 13 L15 18 L19 11 L27 21 Z' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/site.css?v=1.1.0">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#0f766e"/>
+      <path d="M5 21 L11 13 L15 18 L19 11 L27 21 Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="11" cy="24.5" r="1.8" fill="#fbbf24"/><circle cx="21" cy="24.5" r="1.8" fill="#fbbf24"/>
+      <path d="M8 24.5 h16" stroke="#fbbf24" stroke-width="1.6"/>
+    </svg>
+    <div>
+      <h1>GeoOperate <span class="ver">v1.1.0</span></h1>
+      <p class="sub">Open-source haulage simulation for open-pit and underground mines - an interactive tour.</p>
+    </div>
+  </div>
+  <div class="meta">
+    <span>Maintained by Tomy Herawan</span>
+    <nav class="links" aria-label="Project links">
+      <a href="https://github.com/herawantomy/geooperate" rel="noopener">GitHub</a>
+      <a href="https://pypi.org/project/geooperate/" rel="noopener">PyPI</a>
+      <a href="https://github.com/herawantomy/geooperate/tree/main/docs" rel="noopener">Docs</a>
+    </nav>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Topics" id="tabs"></nav>
+
+<main class="panel" id="panel">
+  <section class="stage">
+    <div class="view" id="view">
+      <canvas id="gl" aria-label="3D scene: drag to rotate, pinch or use the buttons to zoom"></canvas>
+      <div class="chart" id="chart" hidden></div>
+      <div class="viewbtns" id="viewbtns">
+        <button type="button" data-act="in" aria-label="Zoom in">+</button>
+        <button type="button" data-act="out" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-act="reset" aria-label="Reset view">&#8634;</button>
+      </div>
+      <div class="hud" id="hud"></div>
+      <div class="legend" id="legend"></div>
+      <div class="loading" id="loading">Loading&hellip;</div>
+    </div>
+    <div class="controls" id="controls"></div>
+  </section>
+  <article class="text" id="text"></article>
+</main>
+
+<footer class="foot" id="foot">
+  Every number on this page comes from runs of GeoOperate on the <b>synthetic Demo Mine</b> (no real mine data), precomputed by
+  <code>tools/build_site.py</code>. Trucks and diggers are drawn larger than life so they can be seen.
+  <span id="built"></span>
+</footer>
+<script type="module" src="js/main.js?v=1.1.0"></script>
+</body>
+</html>
